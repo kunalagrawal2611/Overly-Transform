@@ -1,7 +1,7 @@
-import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=1.5';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=1.5';
+import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.0';
 const $=id=>document.getElementById(id);
-const state={source:null,target:null,result:null,busy:false,ai:null};
+const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
 const fmt=n=>n>=1024*1024?(n/1024/1024).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
 function show(id,on=true){$(id).classList.toggle('hidden',!on)}
 function text(id,value){$(id).textContent=value}
@@ -10,9 +10,9 @@ function selected(kind){const info=state[kind];return info?.inspection.candidate
 function updateDetected(kind){
  const meta=selected(kind),el=$(kind+'Detected');
  if(!meta){el.textContent='';return;}
- const ok=kind==='source'?['IEEEtran','article'].includes(meta.className):['ICLR','NeurIPS','IEEE','Article'].includes(meta.family)&&!(meta.family==='Article'&&meta.style);
- el.classList.toggle('unsupported',!ok);
- el.textContent=(ok?'Detected: ':'Adapter unavailable: ')+(meta.style||meta.className)+(meta.title?' · '+meta.title:'');
+ const established=meta.profile?.tier==='adapter';
+ el.classList.toggle('unsupported',!established);
+ el.textContent=(established?'Detected adapter: ':'Detected · experimental: ')+(meta.style||meta.className)+(meta.title?' · '+meta.title:'');
 }
 function invalidate(){
  state.result=null;show('results',false);error('conversionError','');
@@ -64,12 +64,38 @@ function aiReady(){
  $('aiChoiceHint').classList.toggle('warning-text',warning);
  return !!choice&&(choice.action==='omit'||!validateAIStatement(choice.text));
 }
+function syncPlan(ok,s,t){
+ if(!ok){state.plan=null;show('templatePlan',false);$('experimental').checked=false;return;}
+ const old=state.plan;
+ const experimental=s.profile.tier!=='adapter'||t.profile.tier!=='adapter';
+ if(!old||old.source!==state.source||old.target!==state.target||old.sourcePath!==s.path||old.targetPath!==t.path){
+  $('experimental').checked=false;
+  state.plan={source:state.source,target:state.target,sourcePath:s.path,targetPath:t.path,experimental};
+ }
+ show('templatePlan');
+ const p=t.profile;
+ const layouts={'frontmatter':'Frontmatter environment','maketitle-before-abstract':'Title before abstract','maketitle-after-abstract':'Title after abstract','automatic':'Automatic title layout','standard':'Standard title block'};
+ const authors={standard:'combined authors',individual:'individual authors',institute:'institute-linked authors',structured:'structured authors'};
+ text('planStatus',experimental?'Experimental mapping':'Established adapter');
+ $('planStatus').classList.toggle('required',experimental);
+ text('planDescription',experimental?'This template has no established adapter. We can still generate a draft using the structure detected in the selected example.':'A recognized adapter is available. You can optionally try the template-driven engine instead.');
+ text('planClass',p.className+(p.style?' · '+p.style:''));
+ text('planFrontmatter',(layouts[p.layout]||p.layout)+' · '+authors[p.authorPattern]);
+ text('planAbstract',p.abstractForm+' abstract · '+p.keywordForm+' keywords');
+ text('planBib',p.bibliography+' · '+(p.twoColumn?'two-column':'single-column inferred'));
+ text('experimentalTitle',experimental?'Generate experimental conversion draft':'Use experimental template-driven conversion');
+ text('experimentalDescription',experimental?'Confirm that you understand the draft requires manual review.':'Optional: infer the layout from the uploaded sample instead of the established adapter.');
+ show('experimentalWarning',experimental||$('experimental').checked);
+ $('experimental').disabled=state.busy;
+}
 function refresh(){
  const both=!!(state.source&&state.target),s=selected('source'),t=selected('target');
- const ok=both&&s&&t&&['IEEEtran','article'].includes(s.className)&&['ICLR','NeurIPS','IEEE','Article'].includes(t.family)&&!(t.family==='Article'&&t.style);
+ const ok=!!(both&&s&&t);
+ syncPlan(ok,s,t);
  syncAIReview(ok);
  const ready=aiReady();
- $('convert').disabled=state.busy||!ok||!ready;
+ const approved=!state.plan?.experimental||$('experimental').checked;
+ $('convert').disabled=state.busy||!ok||!ready||!approved;
  for(const control of document.querySelectorAll('input[name=aiStatement],#aiStatementText'))control.disabled=state.busy;
  $('step1').className='step '+(both?'done':'current');
  $('step2').className='step '+(both?'current':'');
@@ -78,7 +104,7 @@ function refresh(){
  const mode=document.querySelector('input[name=mode]:checked').value;
  $('redactLinks').disabled=mode==='final';
  $('redactLinks').closest('label').style.opacity=mode==='final'?'0.55':'1';
- text('actionHint',state.busy?'Processing files on this device…':!both?'Upload both ZIP files to begin.':!ok?'The selected class or template needs a different adapter.':!ready?'Review the AI-use statement option before converting.':'Both projects loaded. Conversion runs locally in your browser.');
+ text('actionHint',state.busy?'Processing files on this device…':!both?'Upload both ZIP files to begin.':!ok?'Choose valid main documents.':!approved?'Confirm experimental conversion before continuing.':!ready?'Review the AI-use statement option before converting.':'Both projects loaded. Conversion runs locally in your browser.');
 }
 function renderFile(kind){
  const f=state[kind],d=$(kind+'Drop');
@@ -111,11 +137,11 @@ for(const kind of ['source','target']){
  $(kind+'Clear').addEventListener('click',()=>{if(state.busy)return;state[kind]=null;$(kind+'Input').value='';invalidate();renderFile(kind);});
  $(kind+'Main').addEventListener('change',()=>{invalidate();updateDetected(kind);refresh()});
 }
-document.querySelectorAll('input[name=mode],#redactLinks,#removeSpacing,#reflowTables,#hideLinkBorders').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
+document.querySelectorAll('input[name=mode],#redactLinks,#removeSpacing,#reflowTables,#hideLinkBorders,#experimental').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
 document.querySelectorAll('input[name=aiStatement]').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
 $('aiStatementText').addEventListener('input',()=>{invalidate();refresh()});
 
-async function demo(){
+async function demo(custom=false){
  if(state.busy)return;
  const s=new Map([['paper.tex',encode(String.raw`\documentclass[journal]{IEEEtran}
 \usepackage{amsmath}
@@ -171,18 +197,37 @@ This section is required for this synthetic demonstration. Authors should descri
 \bibliographystyle{plain}
 \bibliography{example}
 \end{document}`)]]);
+ if(custom){
+  const sample=String.raw`\documentclass[11pt]{independentvenue}
+\usepackage{times}
+\title{Sample venue title}
+\author{Template author}
+\begin{document}
+\maketitle
+\begin{abstract}Template abstract.\end{abstract}
+\keywords{template, example}
+\section{Example}Template-only text.
+\bibliographystyle{plain}
+\end{document}`;
+  t.set('template.tex',encode(sample));
+  t.set('independentvenue.cls',encode(String.raw`\NeedsTeXFormat{LaTeX2e}
+\ProvidesClass{independentvenue}[Synthetic example]
+\LoadClass{article}
+\newcommand{\keywords}[1]{\par\noindent\textbf{Keywords: }#1\par}
+\endinput`));
+ }
  await load('source',new File([makeZip(s)],'synthetic-manuscript.zip',{type:'application/zip'}));
- await load('target',new File([makeZip(t)],'synthetic-article-template.zip',{type:'application/zip'}));
+ await load('target',new File([makeZip(t)],custom?'synthetic-custom-template.zip':'synthetic-article-template.zip',{type:'application/zip'}));
  $('converter').scrollIntoView({behavior:'smooth'});
 }
-$('demoTop').addEventListener('click',demo);$('demoButton').addEventListener('click',demo);
+$('demoTop').addEventListener('click',()=>demo());$('demoButton').addEventListener('click',()=>demo());$('demoUniversal').addEventListener('click',()=>demo(true));
 function list(id,items){const el=$(id);el.replaceChildren();for(const item of items){const li=document.createElement('li');li.textContent=item;el.append(li)}}
 function renderResult(){
  const {report:r,preview}=state.result;
  text('resultTitle',r.title);text('resultSource',r.source.family);text('resultTarget',r.target.family);text('resultSourceClass',r.source.style||r.source.className);text('resultTargetClass',r.target.style||r.target.className);
  text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt(state.result.archive.size)+' ZIP · verified');
- const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains|^Kept \d+ complex or nonstandard/.test(w));
- text('resultBadge',needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
+ const needsReview=r.conversionMode==='experimental'||r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains|^Kept \d+ complex or nonstandard/.test(w));
+ text('resultBadge',r.conversionMode==='experimental'?'Experimental draft · review required':needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
  const body=$('checks');body.replaceChildren();
  for(const check of r.checks){
   const tr=document.createElement('tr');for(const value of [check.name,check.before,check.after]){const td=document.createElement('td');td.textContent=value;tr.append(td)}
@@ -199,13 +244,13 @@ function selectTab(tab){
 $('tabConverted').addEventListener('click',()=>selectTab('converted'));
 $('tabOriginal').addEventListener('click',()=>selectTab('original'));
 $('convert').addEventListener('click',async()=>{
- if(!state.source||!state.target||state.busy||!aiReady())return;
+ if(!state.source||!state.target||state.busy||!aiReady()||state.plan?.experimental&&!$('experimental').checked)return;
  const statementChoice=aiChoice();
  error('conversionError','');state.busy=true;refresh();$('convert').classList.add('busy');text('convert','Converting…');
  // Yield before scanning so the progress state paints.
  await new Promise(r=>setTimeout(r,30));
  try{
-  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,hideLinkBorders:$('hideLinkBorders').checked,aiStatement:statementChoice});
+  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,hideLinkBorders:$('hideLinkBorders').checked,experimental:$('experimental').checked,aiStatement:statementChoice});
   const packaged=await makeProjectZip(state.result.files,state.result.report.main);
   state.result.archive=packaged.archive;
   state.result.report.warnings.push(...packaged.warnings);

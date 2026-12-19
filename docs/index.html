@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=1.5">
-  <script type="module" src="app.mjs?v=1.5"></script>
+  <link rel="stylesheet" href="styles.css?v=2.0">
+  <script type="module" src="app.mjs?v=2.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -24,7 +24,7 @@
     </section>
 
     <section class="workspace" aria-label="Conversion workspace">
-      <div class="work-header"><div><h2>Convert a manuscript</h2><p>Choose your original source project and the venue's actual LaTeX template.</p></div><button class="button textbtn" id="demoButton">Load a synthetic example</button></div>
+      <div class="work-header"><div><h2>Convert a manuscript</h2><p>Choose your original source project and the venue's actual LaTeX template.</p></div><div class="demo-actions"><button class="button textbtn" id="demoButton">Load a synthetic example</button><button class="button textbtn" id="demoUniversal">Try an unfamiliar template</button></div></div>
       <div class="steps" aria-label="Conversion progress"><div class="step current" id="step1"><span>1</span> Upload projects</div><div class="step-line"></div><div class="step" id="step2"><span>2</span> Configure</div><div class="step-line"></div><div class="step" id="step3"><span>3</span> Review &amp; export</div></div>
       <div class="uploads">
         <article class="upload-card">
@@ -73,6 +73,18 @@
             <label class="check-label"><input type="checkbox" id="hideLinkBorders" checked><span><strong>Hide citation and link borders</strong><small>Keep links clickable without colored boxes or link coloring.</small></span></label>
           </fieldset>
         </div>
+        <section class="template-plan hidden" id="templatePlan" aria-labelledby="templatePlanTitle">
+          <div class="ai-review-heading"><h3 id="templatePlanTitle">Template conversion plan</h3><span class="ai-status" id="planStatus"></span></div>
+          <p id="planDescription"></p>
+          <dl class="profile-grid" aria-label="Detected target structure">
+            <div><dt>Target class / style</dt><dd id="planClass"></dd></div>
+            <div><dt>Title &amp; author layout</dt><dd id="planFrontmatter"></dd></div>
+            <div><dt>Abstract &amp; keywords</dt><dd id="planAbstract"></dd></div>
+            <div><dt>Bibliography &amp; columns</dt><dd id="planBib"></dd></div>
+          </dl>
+          <label class="check-label" id="experimentalLabel"><input type="checkbox" id="experimental"><span><strong id="experimentalTitle">Use experimental template-driven conversion</strong><small id="experimentalDescription"></small></span></label>
+          <div class="ai-choice-hint warning-text hidden" id="experimentalWarning" role="status">Experimental drafts may need manual author, citation, macro, or page-layout fixes. Compile before submission. Anonymous review is not guaranteed.</div>
+        </section>
         <section class="ai-review hidden" id="aiReview" aria-labelledby="aiReviewTitle">
           <div class="ai-review-heading"><h3 id="aiReviewTitle">AI-use statement</h3><span class="ai-status" id="aiRequirement"></span></div>
           <p id="aiDetected"></p>
@@ -112,13 +124,13 @@
       <div class="download-box"><div><h3>Your Overleaf project</h3><p>Main document: <code id="mainPath"></code>. Use <strong>pdfLaTeX / BibTeX</strong> unless the supplied template says otherwise.</p></div><div class="download-actions"><button class="button secondary" id="downloadReport">Download report</button><button class="button primary" id="downloadZip">Download ZIP</button></div></div>
     </section>
 
-    <section class="info-section" id="support"><div class="info-title"><h2>Template support</h2><p>Adapters are deliberately bounded to avoid silently corrupting manuscripts. Upload the template itself, not just a venue name.</p></div><div class="support-grid">
-      <article><strong>Source projects</strong><p>IEEEtran and standard LaTeX article with literal title, document structure and standard author blocks.</p><span class="available">Supported</span></article>
-      <article><strong>Target venues</strong><p>ICLR, NeurIPS, IEEEtran and standard article. Exact uploaded style files are retained.</p><span class="available">Supported</span></article>
-      <article><strong>Other venue families</strong><p>ACM, Springer LNCS, Elsevier, CVPR and custom classes need additional adapters. Complex macros and BibLaTeX are not supported yet.</p><span class="review-text">Not yet supported</span></article>
+    <section class="info-section" id="support"><div class="info-title"><h2>Template support</h2><p>Upload the actual source and target templates. Recognized adapters are tried first; other document structures use an optional experimental draft.</p></div><div class="support-grid">
+      <article><strong>Established adapters</strong><p>IEEEtran, standard article, ICLR and NeurIPS. Previous conversion behavior is retained for these common layouts.</p><span class="available">Adapter mode</span></article>
+      <article><strong>Template-driven conversion</strong><p>Springer LNCS, Springer Nature journals, Elsevier, ACM and other classes. The uploaded example determines front matter and bibliography structure.</p><span class="review-text">Experimental</span></article>
+      <article><strong>Custom templates</strong><p>Best-effort conversion for unfamiliar classes with literal title and manuscript structure. Complex author macros, dynamically generated TeX and BibLaTeX/Biber may require manual work.</p><span class="review-text">Review required</span></article>
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v1.5</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.0</span></footer>
 </body>
 </html>
