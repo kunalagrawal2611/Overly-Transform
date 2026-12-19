@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {readZip,makeZip,makeProjectZip,overleafUploadWarnings,encode,decode} from '../docs/zip.mjs';
-import {projectInfo,convert} from '../docs/engine.mjs';
+import {projectInfo,convert,inspectAIStatement,validateAIStatement,reportMarkdown} from '../docs/engine.mjs';
 const latex=String.raw;
 const source=new Map([
  ['paper.tex',encode(latex`\documentclass[journal]{IEEEtran}
@@ -156,3 +156,48 @@ const otherNotes=new Map(source);
 otherNotes.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{A. Researcher\thanks{Equal contribution}, B. Researcher\thanks{Funding from Example Foundation}}`)));
 assert(convert(otherNotes,target,'paper.tex','example.tex',{mode:'final'}).preview.includes(latex`A. Researcher\thanks{Equal contribution}, B. Researcher\thanks{Funding from Example Foundation}`));
 console.log('PASS single corresponding-author marker, affiliation relocation, unknown footnote preservation, and review-mode anonymity.');
+
+// AI disclosure is an explicit opt-in, with a verbatim user-editable draft.
+const aiReview=inspectAIStatement(source,target,'paper.tex','example.tex');
+assert.equal(aiReview.needed,true);
+assert.equal(aiReview.requirement,'required');
+assert(aiReview.templateText.includes('This section is required.'));
+assert(aiReview.proposed.includes('[Complete the AI-use disclosure'));
+const notReviewed=convert(source,target,'paper.tex','example.tex');
+assert(!notReviewed.preview.includes('AI use statement'));
+assert.equal(notReviewed.report.aiStatement.status,'not-reviewed');
+assert(notReviewed.report.warnings.some(w=>w.includes('requires an AI-use statement')));
+const aiText=latex`\subsection*{AI use statement}
+The authors used editing tools only to improve grammar. The authors reviewed all edits.`;
+const approved=convert(source,target,'paper.tex','example.tex',{aiStatement:{action:'include',text:aiText}});
+assert(approved.preview.includes(aiText));
+assert.equal(approved.report.aiStatement.status,'included');
+assert(approved.preview.indexOf(aiText)<approved.preview.indexOf(latex`\bibliography{main}`));
+assert(reportMarkdown(approved.report).includes('**AI-use statement:** included (required)'));
+const omitted=convert(source,target,'paper.tex','example.tex',{aiStatement:{action:'omit',text:aiText}});
+assert(!omitted.preview.includes(aiText)&&!omitted.preview.includes('AI use statement'));
+assert.equal(omitted.report.aiStatement.status,'omitted');
+assert(omitted.report.warnings.some(w=>w.includes('You chose to omit it')));
+assert.throws(()=>convert(source,target,'paper.tex','example.tex',{aiStatement:{action:'include',text:'  '}}),/Enter the LaTeX statement/);
+assert(validateAIStatement(latex`\end{document}`));
+const placeholder=convert(source,target,'paper.tex','example.tex',{aiStatement:{action:'include',text:aiReview.proposed}});
+assert(placeholder.report.warnings.some(w=>w.includes('editable placeholder')));
+const existingSource=new Map(source);
+existingSource.set('sections/results.tex',encode(decode(source.get('sections/results.tex'))+'\n'+aiText));
+assert.equal(inspectAIStatement(existingSource,target,'paper.tex','example.tex').existing,true);
+const kept=convert(existingSource,target,'paper.tex','example.tex',{aiStatement:{action:'include',text:'Should not duplicate'}});
+assert.equal(kept.report.aiStatement.status,'preserved');
+assert(decode(kept.files.get('sections/results.tex')).includes(aiText));
+assert(!kept.preview.includes('Should not duplicate'));
+const optionalTarget=new Map(target);
+optionalTarget.set('example.tex',encode(decode(target.get('example.tex')).replace('This section is required.','This section is optional.')));
+assert.equal(inspectAIStatement(source,optionalTarget,'paper.tex','example.tex').requirement,'optional');
+assert(!convert(source,optionalTarget,'paper.tex','example.tex',{aiStatement:{action:'omit'}}).report.warnings.some(w=>w.includes('requires an AI-use statement')));
+const unrelatedTarget=new Map(target);
+unrelatedTarget.set('example.tex',encode(decode(target.get('example.tex')).replace('This section is required.',latex`Suggested text.\section{Other instructions}This section is required.`)));
+assert.equal(inspectAIStatement(source,unrelatedTarget,'paper.tex','example.tex').requirement,'unclear');
+const commentTarget=new Map(target);
+commentTarget.set('example.tex',encode(decode(target.get('example.tex')).replace(latex`\subsection*{AI use statement}`,'% '+latex`\subsection*{AI use statement}`)));
+assert.equal(inspectAIStatement(source,commentTarget,'paper.tex','example.tex').needed,false);
+assert.equal(inspectAIStatement(source,ieee,'paper.tex','template.tex').needed,false);
+console.log('PASS required/optional detection, no silent insertion, exact approved text, omission warning, empty/invalid edit rejection, and existing disclosure preservation.');
