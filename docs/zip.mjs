@@ -132,4 +132,29 @@ export async function makeProjectZip(files,main){
  return {archive,warnings:overleafUploadWarnings(files,archive.size,main)};
 }
 export const encode=s=>enc.encode(s);
-export function decode(b){try{return dec.decode(b)}catch{throw Error('Non-UTF-8 LaTeX file found; please convert it to UTF-8 before uploading.');}}
+// Some official templates contain Windows-1252 punctuation exclusively in
+// full-line comments. Keep strict UTF-8 for active code and literal content.
+export function decode(b){
+ try{return dec.decode(b);}catch{
+  const bytes=toBytes(b), legacy=new TextDecoder('windows-1252'),lines=[];
+  let start=0,literal=null;
+  const fail=()=>{throw Error('Non-UTF-8 LaTeX content outside ordinary full-line comments; convert it to UTF-8 before uploading.');};
+  for(let i=0;i<=bytes.length;i++){
+   if(i<bytes.length&&bytes[i]!==10&&bytes[i]!==13)continue;
+   if(bytes[i]===13&&bytes[i+1]===10)i++;
+   const line=bytes.subarray(start,Math.min(i+1,bytes.length));start=i+1;
+   let text;
+   try{text=dec.decode(line);}catch{
+    if(literal||!/^\s*%/.test(legacy.decode(line)))fail();
+    text=legacy.decode(line);
+   }
+   if(literal){if(text.includes('\\end{'+literal+'}'))literal=null;}
+   else if(!/^\s*%/.test(text)){const m=text.match(/\\begin\{(verbatim\*?|Verbatim|lstlisting|minted)\}/);if(m&&!text.includes('\\end{'+m[1]+'}'))literal=m[1];}
+   lines.push(text);
+  }
+  return lines.join('');
+ }
+}
+export function normalizeCommentEncoding(b){
+ try{dec.decode(b);return b;}catch{return encode(decode(b));}
+}

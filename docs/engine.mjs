@@ -1,4 +1,6 @@
-import {decode,encode,makeZip} from './zip.mjs?v=2.0';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.1';
+
+const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
 const VERIFIED_FAMILIES=new Set(['Article','IEEE','ICLR','NeurIPS']);
 const FORMATTING=new Set(['cite','stfloats','dblfloatfix','balance','flushend','geometry','fullpage','titlesec','titling','fancyhdr','setspace','savetrees','anysize','a4wide','lineno','authblk']);
@@ -87,7 +89,7 @@ function docInfo(s){
 }
 // Structural profiles are inferred from the active example, not the venue
 // name alone. Unfamiliar classes are offered only as experimental drafts.
-const METADATA=['thanks','author','authors','name','affiliation','affil','address','institute','email','ead','correspondingauthor','authorrunning','titlerunning','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','subtitle','shorttitle','shortauthors','journal','received','accepted','date','authornote','authornotemark','authorinfo','additionalaffiliation','authorbio'];
+const METADATA=['thanks','author','authors','name','affiliation','affil','address','institute','email','ead','correspondingauthor','authorrunning','titlerunning','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','subtitle','shorttitle','shortauthors','journal','received','accepted','date','authornote','authornotemark','authorinfo','additionalaffiliation','authorbio','equalcont','presentaddress'];
 const KEYWORDS=['IEEEkeywords','keywords','keyword','keywordslist'];
 const TITLE_COMMANDS=['title','papertitle','articletitle'];
 const HEADER_NAMES=new Set([...METADATA,...TITLE_COMMANDS,'maketitle','abstract','keywords','keyword','bibliographystyle']);
@@ -120,7 +122,7 @@ function profile(d,files=null,main=''){
  if(!bibliography&&files){
   const bst=[...files.keys()].filter(n=>/\.bst$/i.test(n));if(bst.length===1)bibliography=basename(bst[0]).replace(/\.bst$/i,'');
  }
- const twoColumn=/\b(?:twocolumn|sigconf|5p)\b/.test(d.classOptions)||d.family==='IEEE'||d.family==='Elsevier CAS'&&d.className==='cas-dc'||/\\begin\{(?:figure|table)\*\}/.test(scanMask(d.body))||/^(?:CVPR|ICCV|ECCV|ICML)/i.test(d.family);
+ const twoColumn=/\b(?:twocolumn|iicol|sigconf|5p)\b/.test(d.classOptions)||d.family==='IEEE'||d.family==='Elsevier CAS'&&d.className==='cas-dc'||/\\begin\{(?:figure|table)\*\}/.test(scanMask(d.body))||/^(?:CVPR|ICCV|ECCV|ICML)/i.test(d.family);
  const special=!!front||d.titleCommand!=='title'||authorCmd&&authorCmd.name!=='author'||abstract?.kind==='command'||keyword?.kind==='command'||authorPattern!=='standard';
  const localCustom=d.family==='Article'&&files&&packages.some(k=>!FORMATTING.has(k)&&!['amsmath','amssymb','amsfonts','graphicx','array','booktabs','tabularx','hyperref','url','natbib','xcolor','algorithm','algorithmic','subfig','caption','subcaption','times','textcomp','verbatim'].includes(k)&&[...files.keys()].some(n=>basename(n)===k+'.sty'));
  const tier=VERIFIED_FAMILIES.has(d.family)&&!special&&!localCustom?'adapter':'experimental';
@@ -586,7 +588,15 @@ function authorModel(d){
    namePart=unwrapMetadata(namePart,NAME_WRAPPERS).replace(/\$\s*\^\s*(?:\{\s*\*\s*\}|\*)\s*\$/g,'').trim();
    const names=splitTop(namePart,/^(?:\s*,\s*(?:and\s+)?|\s+and\s+)/i);
    const ids=[...inst.flatMap(c=>(c.args[0]||'').split(',')),...(token.opts[0]||'').split(',')].map(x=>x.trim()).filter(Boolean);
-   names.forEach((name,i)=>{if(name)authors.push({name,ids:[...new Set(ids)],corresponding:corr&&i===names.length-1});});
+   names.forEach((name,i)=>{if(name){
+    const a={name,ids:[...new Set(ids)],corresponding:corr&&i===names.length-1};
+    if(names.length===1&&find(chunk,'fnm').length&&find(chunk,'sur').length)a.structuredName=withoutComments(edit(chunk,markers.map(c=>({...c,value:''}))));
+    if(names.length===1&&groups.length===1){
+     const next=meta[meta.indexOf(token)+1];
+     if(next?.name==='email'&&next.args[0])a.email=withoutComments(next.args[0]);
+    }
+    authors.push(a);
+   }});
    if(names.length>1&&ids.length)uncertain=true;
    if(thanks.length&&!inst.length)uncertain=true;
   }
@@ -622,12 +632,51 @@ function cleanKeywords(raw){
 }
 function renderKeywords(raw,p){
  const words=cleanKeywords(raw);if(!words.length)return '';
- if(p.keywordForm==='command')return '\\'+p.keywordName+'{'+words.join(p.family==='Springer LNCS'?' \\and ':'; ')+'}';
+ if(p.keywordForm==='command')return '\\'+p.keywordName+'{'+words.join(p.family==='Springer LNCS'?' \\and ':p.family==='Springer Nature'?', ':'; ')+'}';
  if(p.keywordForm==='environment')return '\\begin{'+p.keywordName+'}\n'+words.join(p.keywordName==='keyword'?' \\sep ':', ')+'\n\\end{'+p.keywordName+'}';
  return '\\noindent\\textbf{Keywords:} '+words.join(', ')+'.';
 }
+// Map only explicitly named IEEE affiliation-note groups. Match exact names
+// first, then unique first-initial/surname pairs; never use email similarity.
+function structuredSpringerModel(model){
+ const authors=model.authors.map(a=>({...a,ids:[...a.ids]}));
+ const affiliations=model.affiliations.map(a=>({...a})),remaining=[];
+ const parts=n=>n.normalize('NFKD').toLowerCase().match(/[\p{L}]+/gu)||[];
+ const match=n=>{
+  const p=parts(n),exact=authors.filter(a=>parts(a.name).join(' ')===p.join(' '));
+  if(exact.length===1)return exact[0];
+  if(p.length<2)return null;
+  const candidates=authors.filter(a=>{const q=parts(a.name);return q.length>=2&&q.at(-1)===p.at(-1)&&q[0][0]===p[0][0];});
+  return candidates.length===1?candidates[0]:null;
+ };
+ let mappedNotes=0,orderedEmails=false;
+ for(const note of model.notes){
+  const m=note.match(/^(.+?)\s+(?:are|is)\s+with\s+(.+?)(?:\s*\(e-?mails?\s*:\s*([^()]+)\))?\.?$/i);
+  if(!m||/[\\{}]/.test(m[1])){if(!authors.some(a=>a.email&&note==='Contact: '+a.email))remaining.push(note);continue;}
+  const names=splitTop(m[1],/^(?:\s*,\s*(?:and\s+)?|\s+and\s+)/i);
+  const group=names.map(match);
+  if(!group.length||group.some(a=>!a)||new Set(group).size!==group.length){remaining.push(note);continue;}
+  const emails=m[3]?m[3].split(/[;,]/).map(x=>x.trim().replace(/\.$/,'')):[];
+  if(emails.length&&(emails.length!==group.length||emails.some(x=>!/^[-+.\w]+@[\w.-]+\.[A-Za-z]{2,}$/.test(x)))){remaining.push(note);continue;}
+  const text=m[2].trim().replace(/\.$/,'');
+  if(!text){remaining.push(note);continue;}
+  let aff=affiliations.find(a=>a.text===text);
+  if(!aff){let id='note-'+(affiliations.length+1);aff={id,text};affiliations.push(aff);}
+  group.forEach((a,i)=>{if(!a.ids.includes(aff.id))a.ids.push(aff.id);if(emails.length&&!a.email)a.email=emails[i];});
+  if(emails.length)orderedEmails=true;
+  mappedNotes++;
+ }
+ return {...model,authors,affiliations,notes:remaining,mappedNotes,orderedEmails};
+}
+function springerName(a){
+ // Keep name order and only split plain names at the last space. Complex
+ // TeX names stay literal; explicit source fields (when present) take priority.
+ if(a.structuredName)return a.structuredName;
+ const m=a.name.match(/^([\p{L}\p{M}. '\-]+)\s+([\p{L}\p{M}'\-]+)$/u);
+ return m?'\\fnm{'+m[1]+'} \\sur{'+m[2]+'}':a.name;
+}
 function renderUniversalHeader(sourceMeta,title,abstract,keywords,p,opts,warnings,notes){
- const anon=opts.mode==='anonymous',model=sourceMeta,authorCommand='\\'+p.authorCommand;
+ const anon=opts.mode==='anonymous',model=!anon&&p.family==='Springer Nature'?structuredSpringerModel(sourceMeta):sourceMeta,authorCommand='\\'+p.authorCommand;
  const titleText=edit(title,cmds(title).filter(c=>['tnoteref','corref','author','email'].includes(c.name)||anon&&c.name==='thanks').map(c=>({...c,value:''})));
  const titleLine='\\'+p.titleCommand+'{'+titleText+'}';
  const people=anon?[{name:'Anonymous authors',ids:[],corresponding:false}]:model.authors;
@@ -643,12 +692,14 @@ function renderUniversalHeader(sourceMeta,title,abstract,keywords,p,opts,warning
  }else if(p.authorPattern==='structured'||p.authorPattern==='individual'){
   const elsevier=p.family==='Elsevier',springer=p.family==='Springer Nature';
   const individualAff=elsevier||springer;
-  authorLines=authors.map(a=>authorCommand+(springer&&a.corresponding?'*':'')+(individualAff&&mapped(a)?'['+mapped(a)+']':'')+'{'+a.name+(elsevier&&a.corresponding?'\\corref{cor1}':'')+'}');
+  authorLines=authors.map(a=>authorCommand+(springer&&a.corresponding?'*':'')+(individualAff&&mapped(a)?'['+mapped(a)+']':'')+'{'+(springer?springerName(a):a.name)+(elsevier&&a.corresponding?'\\corref{cor1}':'')+'}'+(springer&&a.email?'\\email{'+a.email.replace(/(?<!\\)[_%&#]/g,x=>'\\'+x)+'}':''));
   if(elsevier&&authors.some(a=>a.corresponding))authorLines.push('\\cortext[cor1]{Corresponding author}');
+  if(springer&&model.mappedNotes)notes.push('Mapped explicitly named IEEE affiliation groups into Springer affiliation labels; verify abbreviated names and the inferred associations.');
+  if(springer&&model.orderedEmails)warnings.push('Email addresses were mapped in the order given in each explicit IEEE affiliation note. Verify every address and corresponding author.');
   if(springer&&authors.some(a=>a.corresponding))warnings.push('Verify the corresponding author and email mapping in the Springer author block.');
   if(springer&&!anon)warnings.push('Verify Springer given-name/surname fields and author-affiliation labels; original name text is preserved.');
   if(springer&&anon){authorLines=['\\author[1]{\\fnm{Anonymous} \\sur{authors}}'];affLines=['\\affil[1]{\\orgname{Affiliations withheld for review}}'];}
-  else if(individualAff)affLines=affs.map(a=>elsevier?'\\affiliation['+ids.get(a.id)+']{organization={'+a.text+'}}':'\\affil['+ids.get(a.id)+']{\\orgname{'+a.text+'}}');
+  else if(individualAff)affLines=affs.map(a=>elsevier?'\\affiliation['+ids.get(a.id)+']{organization={'+a.text+'}}':'\\affil'+(authors.some(x=>x.corresponding&&x.ids.includes(a.id))?'*':'')+'['+ids.get(a.id)+']{\\orgname{'+a.text+'}}');
   else unmapped.push(...affs.map(a=>a.text));
  }else{
   const names=authors.map(a=>a.name+(a.corresponding?'\\thanks{Corresponding author}':''));
@@ -657,7 +708,8 @@ function renderUniversalHeader(sourceMeta,title,abstract,keywords,p,opts,warning
   authorLines=[authorCommand+'{'+(wrap?'\\parbox[t]{0.94\\textwidth}{'+(p.family==='ICLR'?'\\raggedright':'\\centering')+' '+content+'}':content)+'}'];
   unmapped.push(...affs.map(a=>a.text));
  }
- if(!anon&&(model.uncertain||unmapped.length))warnings.push('Author details without explicit label associations are kept as separate text; verify all affiliation and correspondence mappings manually.');
+ if(!anon&&unmapped.length)warnings.push('Author details without explicit label associations are kept as separate text; verify all affiliation and correspondence mappings manually.');
+ if(!anon&&model.uncertain&&!unmapped.length)warnings.push('Verify inferred author-affiliation associations and source metadata before submission.');
  if(!anon&&model.original.length)notes.push('Preserved original named author declarations in non-rendered comments for manual metadata review.');
  if(!p.hasAuthorExample||!p.hasTitleExample)warnings.push('Template does not expose a complete literal title/author example. The generated header uses inferred commands; review it manually.');
  if(!p.hasAbstractExample&&abstract)warnings.push('Template abstract syntax was inferred. Verify placement after compiling.');
@@ -704,6 +756,14 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(/\\(?:usepackage(?:\[[^\]]*\])?\{[^}]*biblatex|addbibresource)\b/.test(scanMask(allTex)))throw Error('The manuscript uses biblatex/Biber, which this release cannot safely migrate. Convert bibliography workflow first.');
  if(/\\(?:usepackage(?:\[[^\]]*\])?\{[^}]*biblatex|addbibresource)\b/.test(scanMask(tpl)))throw Error('The target template requires BibLaTeX/Biber. This workflow is not yet supported; use a BibTeX-compatible target example.');
  const setup=targetSetup(target,targetMain,ti,opts,notes);
+ // Springer sample includes optional algorithm demonstrations. Do not
+ // require their packages for a paper with no algorithm-related commands.
+ if(ti.family==='Springer Nature'&&!/\\(?:begin\s*\{algorithm\*?|begin\s*\{algorithmic|(?:STATE|State|Procedure|Function|For|While|Require|Ensure|algorithmic[A-Za-z]*|listofalgorithms|algnewcommand|algdef|algblock|algloop|algrenewcommand|algtext|algstore|algrestore)\b)/.test(scanMask(allTex))){
+  const optional=new Set(['algorithm','algorithmicx','algpseudocode']);
+  setup.lines=setup.lines.filter(line=>!find(line,'usepackage').some(c=>optional.has(c.args[0])));
+  for(const n of optional)setup.names.delete(n);
+  notes.push('Skipped unused optional algorithm packages from the Springer sample.');
+ }
  if(opts.universal&&!['article','report','book','IEEEtran'].includes(ti.className)&&![...target.keys()].some(k=>basename(k)===ti.className+'.cls'))warnings.push('The selected custom class is not included in the uploaded target archive. The LaTeX compiler must provide '+ti.className+'.cls; otherwise add the official class file.');
  const usage=scanMask(allTex);
  const unused=new Set();
@@ -804,11 +864,23 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  let supportCount=0;
  for(const [k,b] of target){
   if(!SUP_EXT.test(k))continue;
-  const rel=tplDir&&k.startsWith(tplDir+'/')?k.slice(tplDir.length+1):k;
+  let rel=tplDir&&k.startsWith(tplDir+'/')?k.slice(tplDir.length+1):k;
+  // TeX classes often select a bare .bst name internally. A vendor archive
+  // may store it under bst/; place unique names at the main file's level.
+  if(/\.bst$/i.test(rel)&&rel.includes('/')&&
+     [...target.keys()].filter(x=>basename(x).toLowerCase()===basename(k).toLowerCase()).length===1&&
+     (setup.bibstyle==='class-managed'||setup.bibstyle===basename(k).replace(/\.bst$/i,''))){
+   rel=(dirname(sourceMain)?dirname(sourceMain)+'/':'')+basename(k);
+   if(ti.family==='Springer Nature'&&basename(k)==='sn-aps.bst')rel=rel.replace(/sn-aps\.bst$/,'sn-APS.bst');
+   notes.push('Placed '+k+' at '+rel+' so BibTeX can find the template style.');
+  }
+  let support=b;
+  try{support=normalizeCommentEncoding(b);if(support!==b)notes.push('Normalized legacy encoding in full-line comments of '+rel+'; active code unchanged.');}
+  catch{warnings.push('Target support file '+rel+' contains non-UTF-8 active content; review its encoding before upload.');}
   if(output.has(rel)){
    const old=output.get(rel);if(old.length!==b.length||old.some((x,i)=>x!==b[i]))warnings.push('Target support file '+rel+' replaced a same-named source support file. Review custom-package compatibility.');
   }
-  output.set(rel,b);supportCount++;
+  output.set(rel,support);supportCount++;
  }
  if(si.className!==ti.className)notes.push('Document class: '+si.className+' → '+ti.className+'.');
  if(ti.style)notes.push('Using the exact uploaded target style: '+ti.style+'.');
@@ -826,9 +898,13 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  const addReflow=reflowed&&!setup.names.has('tabularx')&&!/\\usepackage(?:\[[^\]]*\])?\{[^}]*tabularx/.test(pre)?['\\usepackage{tabularx}']:[];
  const header=universal?renderUniversalHeader(universal.meta,si.title,transformedBody(universal.abstract,ti.family,opts,notes,removedLinks),universal.keywords,plan.target,opts,warnings,notes):null;
  const preamble=[ti.classDeclaration,...setup.lines,pre,...addReflow,...(header?header.pre:[si.titleRaw||'\\title{'+si.title+'}',author])];
+ if(ti.family==='Springer Nature'&&/\bsn-mathphys-(?:num|ay)\b/.test(ti.classOptions)&&[...target.keys()].some(k=>/sn-mathphys-(?:num|ay)\.bst$/i.test(k))){
+  preamble.push('\\providecommand{\\burl}[1]{\\url{#1}}');
+  notes.push('Enabled URL-safe rendering of bibliography links for the Springer math/physics style, including underscores in DOI URLs. Bibliography records are unchanged.');
+ }
  if(ti.family==='Article')preamble.push('\\date{}');
  if(opts.mode==='final'&&ti.family==='ICLR')preamble.push('\\iclrfinalcopy');
- if(setup.names.has('hyperref')||/\\usepackage(?:\[[^\]]*\])?\{[^}]*hyperref/.test(pre)){
+ if(ti.family==='Springer Nature'||setup.names.has('hyperref')||/\\usepackage(?:\[[^\]]*\])?\{[^}]*hyperref/.test(pre)){
   if(opts.hideLinkBorders){preamble.push('\\hypersetup{hidelinks}');notes.push('Removed visible hyperlink borders while keeping links clickable.');}
   if(opts.mode==='anonymous')preamble.push('\\hypersetup{pdfauthor={Anonymous authors}}');
  }
