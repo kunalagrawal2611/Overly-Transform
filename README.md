@@ -35,6 +35,8 @@ The `docs/` directory contains the complete static site, including a `.nojekyll`
 
 The converter uses the actual supplied target template rather than recreating its style files. Unknown document classes, complex or dynamically generated LaTeX, and BibLaTeX/Biber workflows are not supported.
 
+Named ICLR and NeurIPS conversions wrap flat author lists within the text width, preserving author order and original affiliation/correspondence notes. Standard author separators are mapped to target-style separators. Review the resulting author and affiliation layout in the compiled PDF; custom author macros and complex institutional grouping may require manual editing. The exact IEEE example hyphenation list is removed for non-IEEE targets, while custom hyphenation rules remain.
+
 ## Privacy and safety
 
 Archive processing and conversion take place in browser memory. The application does not upload manuscripts, persist them to local storage, or execute LaTeX. It checks archive paths, size limits, checksums and dependencies. No real manuscripts or third-party venue template files are bundled in the repository.
