@@ -72,6 +72,21 @@
             <label class="check-label"><input type="checkbox" id="reflowTables" checked><span><strong>Reflow simple resized tables</strong><small>Wrap text in supported single-column tables without changing cells.</small></span></label>
           </fieldset>
         </div>
+        <section class="ai-review hidden" id="aiReview" aria-labelledby="aiReviewTitle">
+          <div class="ai-review-heading"><h3 id="aiReviewTitle">AI-use statement</h3><span class="ai-status" id="aiRequirement"></span></div>
+          <p id="aiDetected"></p>
+          <details class="ai-template"><summary>Read the uploaded template's statement instructions</summary><pre id="aiTemplateText" aria-label="Uploaded template instructions"></pre></details>
+          <div id="aiDecision" class="ai-decision">
+            <label class="ai-editor-label" for="aiStatementText">Exact LaTeX to insert <span>Editable</span></label>
+            <textarea id="aiStatementText" rows="5" spellcheck="false" aria-describedby="aiEditorHelp"></textarea>
+            <p class="ai-help" id="aiEditorHelp">Edit this text to truthfully describe your work. The converter does not assume whether or how you used AI. Keep any author-identifying details out of an anonymous submission.</p>
+            <fieldset class="ai-options"><legend>Choose whether to add this statement</legend>
+              <label class="radio-card"><input type="radio" name="aiStatement" value="include"><span><strong>Include this text</strong><small>Insert exactly the edited LaTeX shown above.</small></span></label>
+              <label class="radio-card"><input type="radio" name="aiStatement" value="omit"><span><strong>Do not include</strong><small>Continue without inserting a new statement.</small></span></label>
+            </fieldset>
+            <div class="ai-choice-hint" id="aiChoiceHint" role="status" aria-live="polite"></div>
+          </div>
+        </section>
       </section>
       <div class="action-row"><div class="action-hint" id="actionHint">Upload both ZIP files to begin.</div><button class="button primary" id="convert" disabled>Convert manuscript</button></div>
       <div id="conversionError" class="alert error hidden" role="alert"></div>
@@ -103,6 +118,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v1.3</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v1.4</span></footer>
 </body>
 </html>

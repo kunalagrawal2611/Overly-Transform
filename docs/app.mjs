@@ -1,7 +1,7 @@
 import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs';
-import {projectInfo,convert,reportMarkdown} from './engine.mjs';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs';
 const $=id=>document.getElementById(id);
-const state={source:null,target:null,result:null,busy:false};
+const state={source:null,target:null,result:null,busy:false,ai:null};
 const fmt=n=>n>=1024*1024?(n/1024/1024).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
 function show(id,on=true){$(id).classList.toggle('hidden',!on)}
 function text(id,value){$(id).textContent=value}
@@ -17,10 +17,60 @@ function updateDetected(kind){
 function invalidate(){
  state.result=null;show('results',false);error('conversionError','');
 }
+function aiChoice(){
+ const action=document.querySelector('input[name=aiStatement]:checked')?.value;
+ return action?{action,text:$('aiStatementText').value}:null;
+}
+function syncAIReview(ok){
+ if(!ok){state.ai=null;show('aiReview',false);return;}
+ const sourceMain=$('sourceMain').value,targetMain=$('targetMain').value;
+ if(state.ai?.source===state.source&&state.ai?.target===state.target&&state.ai.sourceMain===sourceMain&&state.ai.targetMain===targetMain)return;
+ state.ai={source:state.source,target:state.target,sourceMain,targetMain,review:null,error:null};
+ for(const input of document.querySelectorAll('input[name=aiStatement]'))input.checked=false;
+ $('aiStatementText').value='';
+ try{
+  const ai=inspectAIStatement(state.source.files,state.target.files,sourceMain,targetMain);
+  state.ai.review=ai;
+  show('aiReview',ai.needed||ai.existing);
+  if(!ai.needed&&!ai.existing)return;
+  const labels={required:'Required by template',recommended:'Recommended',optional:'Optional',unclear:'Review template policy'};
+  text('aiRequirement',labels[ai.requirement]||'Statement detected');
+  $('aiRequirement').classList.toggle('required',ai.requirement==='required');
+  text('aiDetected',ai.existing?'An AI-use statement already exists in the source manuscript. It will be preserved; no duplicate will be added.':'A disclosure section was detected in the selected target template. Review the instructions and decide whether to add a new statement.');
+  text('aiTemplateText',ai.templateText);
+  $('aiStatementText').value=ai.proposed;
+  show('aiDecision',ai.needed);
+ }catch(e){
+  state.ai.error='Unable to inspect the selected template: '+e.message;
+  show('aiReview');show('aiDecision',false);
+  text('aiRequirement','Review required');text('aiDetected',state.ai.error);text('aiTemplateText','');
+ }
+}
+function aiReady(){
+ const review=state.ai?.review,choice=aiChoice();
+ if(state.ai?.error)return false;
+ if(!review?.needed)return true;
+ let hint,warning=false;
+ if(!choice)hint='Choose Include or Do not include before converting.';
+ else if(choice.action==='omit'){
+  warning=review.requirement==='required';
+  hint=warning?'This template requires a statement. You may omit it now, but must add a compliant disclosure before submission.':'No new AI-use statement will be inserted.';
+ }else{
+  const problem=validateAIStatement(choice.text);
+  warning=!!problem||choice.text.includes('[Complete the AI-use disclosure');
+  hint=problem|| (warning?'The proposed text still has a placeholder. Edit it before submitting the paper.':'The exact LaTeX above will be inserted.');
+ }
+ text('aiChoiceHint',hint);
+ $('aiChoiceHint').classList.toggle('warning-text',warning);
+ return !!choice&&(choice.action==='omit'||!validateAIStatement(choice.text));
+}
 function refresh(){
  const both=!!(state.source&&state.target),s=selected('source'),t=selected('target');
  const ok=both&&s&&t&&['IEEEtran','article'].includes(s.className)&&['ICLR','NeurIPS','IEEE','Article'].includes(t.family)&&!(t.family==='Article'&&t.style);
- $('convert').disabled=state.busy||!ok;
+ syncAIReview(ok);
+ const ready=aiReady();
+ $('convert').disabled=state.busy||!ok||!ready;
+ for(const control of document.querySelectorAll('input[name=aiStatement],#aiStatementText'))control.disabled=state.busy;
  $('step1').className='step '+(both?'done':'current');
  $('step2').className='step '+(both?'current':'');
  $('step3').className='step '+(state.result?'current':'');
@@ -28,7 +78,7 @@ function refresh(){
  const mode=document.querySelector('input[name=mode]:checked').value;
  $('redactLinks').disabled=mode==='final';
  $('redactLinks').closest('label').style.opacity=mode==='final'?'0.55':'1';
- text('actionHint',state.busy?'Processing files on this device…':!both?'Upload both ZIP files to begin.':!ok?'The selected class or template needs a different adapter.':'Both projects loaded. Conversion runs locally in your browser.');
+ text('actionHint',state.busy?'Processing files on this device…':!both?'Upload both ZIP files to begin.':!ok?'The selected class or template needs a different adapter.':!ready?'Review the AI-use statement option before converting.':'Both projects loaded. Conversion runs locally in your browser.');
 }
 function renderFile(kind){
  const f=state[kind],d=$(kind+'Drop');
@@ -62,6 +112,8 @@ for(const kind of ['source','target']){
  $(kind+'Main').addEventListener('change',()=>{invalidate();updateDetected(kind);refresh()});
 }
 document.querySelectorAll('input[name=mode],#redactLinks,#removeSpacing,#reflowTables').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
+document.querySelectorAll('input[name=aiStatement]').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
+$('aiStatementText').addEventListener('input',()=>{invalidate();refresh()});
 
 async function demo(){
  if(state.busy)return;
@@ -114,6 +166,8 @@ Table~\ref{tab:demo} demonstrates preserved data.`)],
 \maketitle
 \begin{abstract}Replace this sample abstract.\end{abstract}
 \section{Example}Replace this sample text.
+\subsection*{AI use statement}
+This section is required for this synthetic demonstration. Authors should describe their actual AI use.
 \bibliographystyle{plain}
 \bibliography{example}
 \end{document}`)]]);
@@ -127,7 +181,7 @@ function renderResult(){
  const {report:r,preview}=state.result;
  text('resultTitle',r.title);text('resultSource',r.source.family);text('resultTarget',r.target.family);text('resultSourceClass',r.source.style||r.source.className);text('resultTargetClass',r.target.style||r.target.className);
  text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt(state.result.archive.size)+' ZIP · verified');
- const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload/.test(w));
+ const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains/.test(w));
  text('resultBadge',needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
  const body=$('checks');body.replaceChildren();
  for(const check of r.checks){
@@ -145,12 +199,13 @@ function selectTab(tab){
 $('tabConverted').addEventListener('click',()=>selectTab('converted'));
 $('tabOriginal').addEventListener('click',()=>selectTab('original'));
 $('convert').addEventListener('click',async()=>{
- if(!state.source||!state.target||state.busy)return;
+ if(!state.source||!state.target||state.busy||!aiReady())return;
+ const statementChoice=aiChoice();
  error('conversionError','');state.busy=true;refresh();$('convert').classList.add('busy');text('convert','Converting…');
  // Yield before scanning so the progress state paints.
  await new Promise(r=>setTimeout(r,30));
  try{
-  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked});
+  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,aiStatement:statementChoice});
   const packaged=await makeProjectZip(state.result.files,state.result.report.main);
   state.result.archive=packaged.archive;
   state.result.report.warnings.push(...packaged.warnings);

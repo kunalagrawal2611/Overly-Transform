@@ -212,8 +212,62 @@ function targetSetup(target,main,ti,opts,notes){
  if(ti.family==='NeurIPS'&&!bibstyle)bibstyle='plainnat';
  if(!bibstyle)bibstyle='plain';
  if(opts.mode==='anonymous'&&!['ICLR','NeurIPS'].includes(ti.family))notes.push('The target sample has no recognized automatic review mode; generic anonymous author text will be used. Review venue-specific anonymity requirements.');
- const requiredAI=/AI\s+use\s+statement/i.test(ti.body)&&/required/i.test(ti.body);
- return {lines,names,bibstyle,requiredAI};
+ return {lines,names,bibstyle};
+}
+const HEADING_LEVEL={chapter:0,section:1,subsection:2,subsubsection:3,paragraph:4,subparagraph:5};
+function disclosureHeading(title){
+ const clean=scanMask(title||'').replace(/[~\u2010-\u2015-]/g,' ').replace(/\\[A-Za-z@]+\*?/g,'').replace(/[{}]/g,' ').replace(/\s+/g,' ').trim();
+ const ai=/\b(?:ai|artificial intelligence|large language models?|llms?)\b/i.test(clean);
+ return ai&&(/\b(?:statement|disclosure|declaration)\b/i.test(clean)||/^(?:(?:use|usage) of )?(?:generative )?(?:ai|artificial intelligence|large language models?|llms?)(?: (?:use|usage))?$/i.test(clean));
+}
+function disclosureSections(raw){
+ const d=docInfo(raw),body=d?d.body:raw;
+ const headings=cmds(body).filter(c=>Object.hasOwn(HEADING_LEVEL,c.name)&&c.args[0]);
+ return headings.flatMap((c,i)=>{
+  if(!disclosureHeading(c.args[0]))return [];
+  const next=headings.slice(i+1).find(x=>HEADING_LEVEL[x.name]<=HEADING_LEVEL[c.name]);
+  const end=next?.start??body.length;
+  return [{heading:c.name,title:c.args[0],raw:body.slice(c.start,end).trim(),body:body.slice(c.end,end)}];
+ });
+}
+function disclosureRequirement(text){
+ const plain=scanMask(text).replace(/\\[A-Za-z@]+\*?/g,' ').replace(/[{}~]/g,' ').replace(/\s+/g,' ').trim();
+ const start=plain.slice(0,1200);
+ if(/\b(?:section|statement|disclosure|declaration)\s+(?:is\s+)?(?:not\s+required|optional)\b/i.test(start))return 'optional';
+ if(/\b(?:section|statement|disclosure|declaration)\s+(?:is\s+)?(?:required|mandatory)\b|\b(?:must|are required to)\s+(?:include|provide|submit)\b[^.]{0,120}\b(?:statement|disclosure|declaration)\b/i.test(start))return 'required';
+ if(/\b(?:section|statement|disclosure|declaration)\s+(?:is\s+)?(?:recommended|encouraged)\b/i.test(start))return 'recommended';
+ return 'unclear';
+}
+// Inspect only the selected main documents and their reachable manuscript TeX.
+// The template's disclosure instructions are reference material, never claims
+// about the user's research. The editable starter is deliberately neutral.
+export function inspectAIStatement(source,target,sourceMain,targetMain,sourceInventory=null){
+ const targetInv=inventory(target,targetMain);
+ let sections=[];
+ for(const path of targetInv.visited)for(const section of disclosureSections(decode(target.get(path))))sections.push({...section,path});
+ // A template can explicitly require a statement in prose without a heading.
+ if(!sections.length){
+  for(const path of targetInv.visited){
+   const raw=decode(target.get(path)),d=docInfo(raw),body=scanMask(d?d.body:raw);
+   const match=body.match(/(?:^|\n)([^\n]*(?:(?:ai[\s-]+(?:use|usage)|generative[\s-]+ai)[\s-]+(?:statement|disclosure|declaration))[^\n]*)/i);
+   if(match&&/\b(?:required|mandatory|must include|must provide)\b/i.test(match[1])&&!/\bnot required\b/i.test(match[1])){
+    sections.push({heading:'subsection',title:'AI use statement',raw:match[1].trim(),body:'This statement is required.',path});break;
+   }
+  }
+ }
+ if(!sections.length)return {needed:false,requirement:'not-detected',existing:false};
+ const section=sections.find(x=>disclosureRequirement(x.body)==='required')||sections[0];
+ const inv=sourceInventory||inventory(source,sourceMain);
+ const existing=[...inv.visited].some(path=>disclosureSections(decode(source.get(path))).length>0);
+ return {needed:!existing,existing,requirement:disclosureRequirement(section.body),templateText:section.raw,templatePath:section.path,
+  // Keep the target's literal heading text but use a conventional unnumbered
+  // section; the user sees and can change the complete snippet before approval.
+  proposed:'\\'+section.heading+'*{'+section.title+'}\n[Complete the AI-use disclosure in accordance with the target venue policy.]'};
+}
+export function validateAIStatement(text){
+ if(typeof text!=='string'||!text.trim())return 'Enter the LaTeX statement or choose not to include it.';
+ if(/\\(?:documentclass|usepackage|RequirePackage|maketitle)\b|\\(?:begin|end)\s*\{document\}/.test(scanMask(text)))return 'Enter only the statement section, not a LaTeX preamble or complete document.';
+ return '';
 }
 function transformedBody(text,family,opts,notes,removedLinks,main=false){
  const commands=cmds(text,{markboth:2,IEEEPARstart:2,href:2});
@@ -373,12 +427,29 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  let reflowed=0;
  if(opts.reflowTables&&ti.family!=='IEEE'){const result=reflowTables(body);body=result.text;reflowed+=result.count;}
  if(opts.mode==='anonymous'&&/\\(?:section\*?|subsection\*?|begin)\{(?:acknowledg(?:e)?ments?|funding|author contributions?)\}/i.test(scanMask(body)))warnings.push('Potential identifying acknowledgment/funding/author contribution section retained. Review and remove identifying content before double-blind submission.');
- if(setup.requiredAI&&!/AI\s+use\s+statement/i.test(body)){
-  const statement='\n\n\\subsection*{AI use statement}\n\\textbf{Author action required:} Complete the statement required by the supplied template.\n\n';
-  const insert=cmds(body).find(c=>c.name==='bibliography'||c.name==='appendix'||(c.name==='begin'&&c.args[0]==='thebibliography'));
-  body=insert?body.slice(0,insert.start)+statement+body.slice(insert.start):body.trimEnd()+statement;
-  warnings.push('The target template contains a required AI-use statement. An author-action placeholder was inserted; complete it before submission.');
+ const aiReview=inspectAIStatement(source,target,sourceMain,targetMain,original);
+ let aiStatus='not-detected';
+ if(aiReview.existing){
+  aiStatus='preserved';
+  notes.push('Existing AI-use statement detected in the source manuscript and preserved; no duplicate was added.');
+ }else if(aiReview.needed){
+  const choice=opts.aiStatement;
+  if(choice?.action==='include'){
+   const problem=validateAIStatement(choice.text);if(problem)throw Error(problem);
+   const statement='\n\n'+choice.text+'\n\n';
+   const insert=cmds(body).find(c=>c.name==='bibliography'||c.name==='appendix'||(c.name==='begin'&&c.args[0]==='thebibliography'));
+   body=insert?body.slice(0,insert.start)+statement+body.slice(insert.start):body.trimEnd()+statement;
+   aiStatus='included';
+   notes.push('Inserted the AI-use statement exactly as approved by the user.');
+   if(choice.text.includes('[Complete the AI-use disclosure'))warnings.push('AI-use statement still contains the editable placeholder. Complete it truthfully before submission.');
+   if(opts.mode==='anonymous')warnings.push('Check the approved AI-use statement for identifying details before anonymous submission.');
+  }else{
+   aiStatus=choice?.action==='omit'?'omitted':'not-reviewed';
+   if(aiReview.requirement==='required')warnings.push('The target template requires an AI-use statement. '+(aiStatus==='omitted'?'You chose to omit it.':'No approved statement was supplied; nothing was inserted.')+' Add a compliant statement before submission.');
+   else notes.push('Target template mentions an AI-use statement; no new statement was inserted.');
+  }
  }
+
  const output=new Map();
  let metadataStripped=0;
  for(const k of original.needed){
@@ -414,7 +485,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(opts.mode==='anonymous')notes.push('Removed source author information from front matter; stripped manuscript comments and non-rendering PNG text metadata where present.');
  if(removedLinks.length)warnings.push(removedLinks.length+' repository link occurrence(s) withheld. Third-party links may need restoration; replace author-linked URLs with anonymous resources where allowed.');
  if(metadataStripped)notes.push('Removed textual metadata from '+metadataStripped+' PNG image(s), retaining image data chunks.');
- if(/\\(?:write18|directlua|openout|openin|immediate|special)\b/.test(scanMask(allTex)))warnings.push('Potentially sensitive TeX operations present. Do not compile untrusted content with shell escape.');
+ if(/\\(?:write18|directlua|openout|openin|immediate|special)\b/.test(scanMask(allTex+'\n'+body)))warnings.push('Potentially sensitive TeX operations present. Do not compile untrusted content with shell escape.');
  if(opts.mode==='anonymous')warnings.push('Anonymity is not guaranteed: inspect prose, acknowledgments, bibliography, file names, non-PNG asset metadata and embedded image text manually.');
  // Avoid accidental duplicates of bibliography style and insert before the end of the document.
  const usesBibtex=/\\bibliography\s*\{/.test(scanMask(allTex));
@@ -458,10 +529,10 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(sourceMain.includes('/'))warnings.push('Main document is in a subdirectory. Select '+sourceMain+' in Overleaf and verify relative paths.');
  if(checks.some(x=>!x.ok))warnings.push('At least one static preservation check differs. Inspect the generated project before relying on it.');
  warnings.push('Compilation and page limits are not verified by this browser-only release. Compile in Overleaf, inspect visuals, check target venue requirements, and fix any reported issues.');
- const report={source:{family:si.family,style:si.style,className:si.className,main:sourceMain},target:{family:ti.family,style:ti.style,className:ti.className,main:targetMain,bibliographyStyle:setup.bibstyle},mode:opts.mode,title:compact(si.title),main:sourceMain,files:[...output.keys()].sort(),checks,notes:[...new Set(notes)],warnings:[...new Set(warnings)],removedRepositoryLinks:[...new Set(removedLinks)],supportCount,validation:'Static inventory only; not compiled. No semantic or anonymity guarantee.'};
+ const report={source:{family:si.family,style:si.style,className:si.className,main:sourceMain},target:{family:ti.family,style:ti.style,className:ti.className,main:targetMain,bibliographyStyle:setup.bibstyle},mode:opts.mode,aiStatement:{status:aiStatus,requirement:aiReview.requirement},title:compact(si.title),main:sourceMain,files:[...output.keys()].sort(),checks,notes:[...new Set(notes)],warnings:[...new Set(warnings)],removedRepositoryLinks:[...new Set(removedLinks)],supportCount,validation:'Static inventory only; not compiled. No semantic or anonymity guarantee.'};
  return {files:output,report,preview:result,original:raw};
 }
 export function reportMarkdown(r){
  const esc=s=>String(s).replace(/[\r\n]+/g,' ').replace(/\|/g,'\\|');
- return ['# Overleaf Transform — Conversion report','', '**Manuscript:** '+r.title,'**Source:** '+r.source.family+' ('+r.source.className+')','**Target:** '+r.target.family+' ('+(r.target.style||r.target.className)+')','**Submission mode:** '+r.mode,'**Main document:** `'+r.main+'`','**Bibliography style:** '+r.target.bibliographyStyle,'', '## Integrity checks','| Check | Source | Converted | Static result |','|---|---:|---:|---|',...r.checks.map(c=>'| '+esc(c.name)+' | '+c.before+' | '+c.after+' | '+(c.ok?'Preserved':'Review')+' |'),'','## Changes',...r.notes.map(x=>'- '+x),'','## Review required',...r.warnings.map(x=>'- '+x),'','## Included files',...r.files.map(x=>'- `'+x+'`'),'','Validation is static and heuristic. Neither LaTeX compilation, semantic equivalence, anonymity, page limits nor submission-policy compliance are certified. The original project is unchanged.'].join('\n');
+ return ['# Overleaf Transform — Conversion report','', '**Manuscript:** '+r.title,'**Source:** '+r.source.family+' ('+r.source.className+')','**Target:** '+r.target.family+' ('+(r.target.style||r.target.className)+')','**Submission mode:** '+r.mode,'**Main document:** `'+r.main+'`','**Bibliography style:** '+r.target.bibliographyStyle,'**AI-use statement:** '+(r.aiStatement?.status||'not-detected')+' ('+(r.aiStatement?.requirement||'not-detected')+')','', '## Integrity checks','| Check | Source | Converted | Static result |','|---|---:|---:|---|',...r.checks.map(c=>'| '+esc(c.name)+' | '+c.before+' | '+c.after+' | '+(c.ok?'Preserved':'Review')+' |'),'','## Changes',...r.notes.map(x=>'- '+x),'','## Review required',...r.warnings.map(x=>'- '+x),'','## Included files',...r.files.map(x=>'- `'+x+'`'),'','Validation is static and heuristic. Neither LaTeX compilation, semantic equivalence, anonymity, page limits nor submission-policy compliance are certified. The original project is unchanged.'].join('\n');
 }
