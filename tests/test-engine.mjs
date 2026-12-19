@@ -243,3 +243,89 @@ const noReflow=convert(tabSource,target,'paper.tex','example.tex',{mode:'final',
 assert(!noReflow.preview.includes(latex`\begin{tabularx}`));
 assert(!noReflow.preview.includes(latex`\hypersetup{hidelinks}`));
 console.log('PASS adaptive table widths, numeric alignment, spacing, exact cells, full-span headings, unsafe partial spans, and optional clean links.');
+
+// Template-driven conversion is explicitly enabled for unfamiliar layouts.
+// These are synthetic structural examples, not redistributed venue templates.
+const lncs=new Map([['sample.tex',encode(latex`\documentclass[runningheads]{llncs}
+\usepackage{graphicx}
+\begin{document}
+\title{Template-only title}
+\author{Template Author\inst{1} \and Template Person\inst{2}}
+\institute{Template Institution A \and Template Institution B}
+\maketitle
+\begin{abstract}Template-only abstract.
+\keywords{Template keyword \and Another keyword}
+\end{abstract}
+\section{Example}Template-only body.
+\bibliographystyle{splncs04}
+\bibliography{sample}
+\end{document}`)],['llncs.cls',encode('synthetic class file')],['splncs04.bst',encode('synthetic bibliography')]])
+const els=new Map([['sample.tex',encode(latex`\documentclass[preprint,12pt]{elsarticle}
+\begin{document}
+\begin{frontmatter}
+\title{Example title}
+\author[lab]{Template Author}
+\affiliation[lab]{organization={Template laboratory},city={Example}}
+\begin{abstract}Template abstract.\end{abstract}
+\begin{keyword}Template keyword \sep Test\end{keyword}
+\end{frontmatter}
+\section{Example}Template body.
+\bibliographystyle{elsarticle-num}
+\bibliography{example}
+\end{document}`)],['elsarticle.cls',encode('synthetic class file')],['elsarticle-num.bst',encode('synthetic bibliography')]])
+const sn=new Map([['sample.tex',encode(latex`\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+\begin{document}
+\title{Example}
+\author*[1]{\fnm{Template} \sur{Person}}
+\affil[1]{\orgname{Template Institute}}
+\abstract{Template abstract}
+\keywords{Template keyword}
+\maketitle
+\section{Example}Template body.
+\bibliography{example}
+\end{document}`)],['sn-jnl.cls',encode('synthetic class file')]])
+const keywordSource=new Map(source);
+keywordSource.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\end{abstract}`,()=>latex`\end{abstract}\begin{IEEEkeywords}vision, learning\end{IEEEkeywords}`)));
+for(const [template,family] of [[lncs,'Springer LNCS'],[els,'Elsevier'],[sn,'Springer Nature']]){
+ const meta=projectInfo(template).candidates[0];
+ assert.equal(meta.family,family);
+ assert.equal(meta.profile.tier,'experimental');
+ const draft=convert(keywordSource,template,'paper.tex','sample.tex',{experimental:true,mode:'anonymous'});
+ assert(draft.preview.includes('Example Research Paper')&&draft.preview.includes('A short abstract.'));
+ assert(draft.preview.includes('vision')&&draft.preview.includes('learning'));
+ assert(!draft.preview.includes('Template Author')&&!draft.preview.includes('Example University')&&!draft.preview.includes('Template-only'));
+ assert(draft.report.checks.every(c=>c.ok),JSON.stringify(draft.report.checks));
+ assert.equal(draft.report.conversionMode,'experimental');
+ assert(draft.files.has(meta.className+'.cls'));
+ if(family==='Elsevier'){assert(draft.preview.includes(latex`\begin{frontmatter}`));assert(!draft.preview.includes(latex`\maketitle`));assert(draft.preview.includes(latex`\begin{keyword}`));}
+ if(family==='Springer LNCS'){assert(draft.preview.includes(latex`\institute{Affiliations withheld for review}`));assert(draft.preview.includes(latex`\keywords{vision \and learning}`));}
+ if(family==='Springer Nature'){assert(draft.preview.includes(latex`\abstract{A short abstract.}`));assert(!draft.preview.includes(latex`\bibliographystyle`));assert(draft.preview.indexOf(latex`\abstract{`)<draft.preview.indexOf(latex`\maketitle`));}
+}
+assert.throws(()=>convert(source,lncs,'paper.tex','sample.tex'),/experimental/);
+const lnNamed=convert(keywordSource,lncs,'paper.tex','sample.tex',{experimental:true,mode:'final'});
+assert(lnNamed.preview.includes('A. Researcher')&&lnNamed.preview.includes('Example University'));
+const fromLNCS=new Map(lncs);
+fromLNCS.set('sample.tex',encode(decode(lncs.get('sample.tex')).replace('Template-only title','Real Test Manuscript').replace('Template Author','First Researcher').replace('Template Person','Second Researcher').replace('Template Institution A','University One').replace('Template Institution B','University Two')));
+fromLNCS.set('sample.bib',encode('@article{demo,title={Demo},author={Test},year={2020}}'));
+const intoElsevier=convert(fromLNCS,els,'sample.tex','sample.tex',{experimental:true,mode:'final'});
+assert(intoElsevier.preview.includes(latex`\author[1]{First Researcher}`));
+assert(intoElsevier.preview.includes(latex`\author[2]{Second Researcher}`));
+assert(intoElsevier.preview.includes(latex`\affiliation[1]{organization={University One}}`));
+assert(intoElsevier.preview.includes(latex`\affiliation[2]{organization={University Two}}`));
+const custom=new Map([['example.tex',encode(latex`\documentclass[twocolumn]{customvenue}
+\title{Sample-only heading}
+\author{Sample-only person}
+\begin{document}
+\maketitle
+\begin{abstract}Sample-only abstract\end{abstract}
+\section{Example}Sample-only body.
+\bibliographystyle{plain}
+\end{document}`)],['customvenue.cls',encode('synthetic class file')]]);
+const dynamic=convert(keywordSource,custom,'paper.tex','example.tex',{experimental:true});
+assert(dynamic.preview.includes(latex`\documentclass[twocolumn]{customvenue}`));
+assert(dynamic.preview.includes(latex`\begin{figure*}`));
+assert(dynamic.preview.includes('A short abstract.')&&!dynamic.preview.includes('Sample-only'));
+assert(dynamic.report.checks.every(c=>c.ok),JSON.stringify(dynamic.report.checks));
+assert(dynamic.report.warnings.some(w=>w.startsWith('Experimental conversion:')));
+assert(dynamic.files.has('customvenue.cls'));
+console.log('PASS experimental template detection, Springer and Elsevier front matter, linked authors, class-managed bibliography, anonymous identity removal, custom classes and exact manuscript preservation.');
