@@ -276,6 +276,46 @@ function reflowTables(text){
  }
  return {text:edit(text,edits),count:edits.length};
 }
+// Convert recognized IEEE journal author notes without manufacturing
+// author-to-affiliation relationships or changing the note text.
+function adaptIEEEAuthorNotes(content,notes){
+ const commands=find(content,'thanks').filter(c=>c.args.length===1&&!c.opts.length);
+ const masked=scanMask(content),edits=[],affiliations=[];
+ const manualStar=/(?:\$\s*\^\s*(?:\{\s*\*\s*\}|\*)\s*\$|\\textsuperscript\s*\{\s*\*\s*\})\s*$/;
+ const noteStar=/^\s*(?:\$\s*\^\s*(?:\{\s*\*\s*\}|\*)\s*\$|\\textsuperscript\s*\{\s*\*\s*\}|\*)\s*/;
+ let removed=0;
+ for(const c of commands){
+  const marker=masked.slice(0,c.start).match(manualStar);
+  const note=c.args[0].replace(noteStar,'');
+  if(marker&&/^corresponding\s+author\b/i.test(note.trim())){
+   // \\thanks supplies the venue's own single symbol.
+   edits.push({start:c.start-marker[0].length,end:c.end,value:'\\thanks{'+note+'}'});
+   removed++;
+  }
+ }
+ // Trailing notes explicitly identifying affiliations are not footnotes
+ // of the last named author. Preserve their literal author associations
+ // and institution/contact details as nonbold, unmarked author-block text.
+ // Stop at any intervening author text or unrecognized footnote.
+ let boundary=content.length;
+ for(let i=commands.length-1;i>=0;i--){
+  const c=commands[i],note=c.args[0];
+  if(masked.slice(c.end,boundary).trim()||
+     !/\b(?:is|are|was|were)\s+(?:with|at|affiliated\s+with)\s+/i.test(scanMask(note))||
+     !/\b(?:university|college|institute|school|department|laborator(?:y|ies)|research|hospital|company|corporation|e-?mail)\b/i.test(scanMask(note)))break;
+  affiliations.unshift(note);
+  edits.push({...c,value:''});
+  boundary=c.start;
+ }
+ if(removed)notes.push('Removed the redundant manually entered corresponding-author asterisk; the target style creates its own footnote marker.');
+ if(affiliations.length)notes.push('Moved '+affiliations.length+' explicit IEEE affiliation note(s) below the author list, preserving author associations and contact details.');
+ const cleaned=edit(content,edits);
+ // Spaces/comments left after moving the trailing notes can form a blank
+ // paragraph in the non-long author macro. Remove only empty comment lines
+ // in this newly adapted author block; preserve the TeX content itself.
+ const body=affiliations.length?cleaned.replace(/^[ \t]*(?:%[^\n]*)?\n/gm,'').trimEnd():cleaned.trimEnd();
+ return {body,affiliations};
+}
 export function convert(source,target,sourceMain,targetMain,options={}){
  const opts={mode:'anonymous',redactLinks:true,removeSpacing:true,reflowTables:true,...options};
  const raw=decode(source.get(sourceMain)),tpl=decode(target.get(targetMain)),si=docInfo(raw),ti=docInfo(tpl);
@@ -305,7 +345,10 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(ti.family!=='IEEE'&&/\\IEEEauthorblock[NA]|\\(?:affiliation|institute|email)\b/.test(authorTokens[0].args[0]||''))throw Error('The source author block uses class-specific syntax that needs manual mapping. Use anonymous mode or simplify authors first.');
   author=authorTokens[0].raw;
   if(['ICLR','NeurIPS'].includes(ti.family)){
-   const content=authorTokens[0].args[0]||'';
+   const originalAuthor=authorTokens[0].args[0]||'';
+   const originalMask=scanMask(originalAuthor);
+   const adapted=si.family==='IEEE'&&!/\\(?:and|And|AND)\b/.test(originalMask)?adaptIEEEAuthorNotes(originalAuthor,notes):{body:originalAuthor,affiliations:[]};
+   const content=adapted.body;
    const masked=scanMask(content);
    if(!/\\(?:And|AND)\b/.test(masked)){
     if(/\\and\b/.test(masked)){
@@ -316,7 +359,8 @@ export function convert(source,target,sourceMain,targetMain,options={}){
      // Use a bounded paragraph inside that cell without changing its font size
      // or changing/reordering names, affiliation notes, emails or footnote text.
      const align=ti.family==='ICLR'?'\\raggedright':'\\centering';
-     author='\\author{\\parbox[t]{0.94\\textwidth}{'+align+'\n'+content.trimEnd()+'\n}}';
+     const affiliationRows=adapted.affiliations.map(note=>'\\\\[3pt]{\\normalfont\\small '+note+'}').join('\n');
+     author='\\author{\\parbox[t]{0.94\\textwidth}{'+align+'\n'+content.trimEnd()+'\n'+(affiliationRows?affiliationRows+'\n':'')+'}}';
      notes.push('Wrapped the named author block within the target page width; original author metadata and order retained.');
      warnings.push('Review the formatted author block and affiliations in the PDF; complex institution grouping may require manual mapping to the template.');
     }
