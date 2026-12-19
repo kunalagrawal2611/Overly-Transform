@@ -131,3 +131,28 @@ const separate=new Map(source);
 separate.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{A. Researcher\and B. Researcher}`)));
 assert(convert(separate,target,'paper.tex','example.tex',{mode:'final'}).preview.includes(latex`\author{A. Researcher\And B. Researcher}`));
 console.log('PASS named author wrapping, original metadata, safe boilerplate removal, anonymous mode, and venue separators.');
+
+// Regard explicit IEEE affiliation descriptions as unmarked affiliation text,
+// not as additional footnotes of the last author.
+const correspondenceSource=new Map(source);
+const correspondenceBlock=latex`\author{A. Researcher, B. Researcher$^*$\thanks{$^*$Corresponding author}%
+\thanks{A. Researcher is with Example University (e-mail: a@example.org).}%
+\thanks{B. Researcher is with Example Institute (e-mail: b@example.org).}%
+}`;
+correspondenceSource.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>correspondenceBlock)));
+for(const [t,m] of [[target,'example.tex'],[neurips,'sample.tex']]){
+ const fixed=convert(correspondenceSource,t,'paper.tex',m,{mode:'final'});
+ assert(fixed.preview.includes(latex`B. Researcher\thanks{Corresponding author}`));
+ assert(!fixed.preview.includes('$^*$'));
+ assert(fixed.preview.includes(latex`\\[3pt]{\normalfont\small A. Researcher is with Example University (e-mail: a@example.org).}`));
+ assert(fixed.preview.includes(latex`\\[3pt]{\normalfont\small B. Researcher is with Example Institute (e-mail: b@example.org).}`));
+ assert.equal((fixed.preview.match(/\\thanks\{/g)||[]).length,1);
+ const anon=convert(correspondenceSource,t,'paper.tex',m);
+ assert(!anon.preview.includes('a@example.org')&&!anon.preview.includes('b@example.org'));
+}
+assert(convert(correspondenceSource,ieee,'paper.tex','template.tex',{mode:'final'}).preview.includes(correspondenceBlock));
+// Unknown and substantive notes remain untouched.
+const otherNotes=new Map(source);
+otherNotes.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{A. Researcher\thanks{Equal contribution}, B. Researcher\thanks{Funding from Example Foundation}}`)));
+assert(convert(otherNotes,target,'paper.tex','example.tex',{mode:'final'}).preview.includes(latex`A. Researcher\thanks{Equal contribution}, B. Researcher\thanks{Funding from Example Foundation}`));
+console.log('PASS single corresponding-author marker, affiliation relocation, unknown footnote preservation, and review-mode anonymity.');
