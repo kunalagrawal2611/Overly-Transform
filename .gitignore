@@ -1,0 +1,25 @@
+# Dependencies and local environment
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+__pycache__/
+coverage/
+*.log
+
+# Never commit unpublished research or local conversion output
+private/
+uploads/
+manuscripts/
+converted/
+output/
+*.zip
+*.pdf
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.synctex.gz

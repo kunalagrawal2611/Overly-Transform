@@ -1,0 +1,87 @@
+# Overleaf Transform
+
+A browser-based utility for converting research manuscripts between LaTeX venue templates while preserving scientific content. The converter takes a source project ZIP and a target template ZIP and produces a separate LaTeX project ready to inspect and compile.
+
+## Getting started
+
+1. Export your source paper as a ZIP with its `.tex`, bibliography, figures and dependencies.
+2. Download the desired venue's LaTeX template as a ZIP, including its sample `.tex` document and style files.
+3. Open the converter, select the two archives, and choose anonymous review or named/final mode.
+4. Convert the manuscript, review the preservation checks and download the output ZIP and report.
+5. Import the converted ZIP into Overleaf or another LaTeX editor. Compile and inspect the result before submitting.
+
+Use the built-in synthetic example to try conversion without supplying any research files.
+
+### Run locally
+
+No web service, account, API key, build step or npm dependencies are required. Serve the static application with Python 3:
+
+```sh
+python -m http.server 8000 --directory docs
+```
+
+Open <http://localhost:8000> in a recent browser that supports raw DEFLATE streams. If your Python executable is named `python3`, use that instead.
+
+### Host on GitHub Pages
+
+The `docs/` directory contains the complete static site, including a `.nojekyll` file. Configure GitHub Pages for the repository's default branch with `/docs` as the publishing folder.
+
+## Supported templates
+
+| Direction | Supported families |
+| --- | --- |
+| Source | IEEEtran, standard LaTeX article |
+| Target | ICLR and NeurIPS (recognized article-based styles), IEEEtran, standard LaTeX article |
+
+The converter uses the actual supplied target template rather than recreating its style files. Unknown document classes, complex or dynamically generated LaTeX, and BibLaTeX/Biber workflows are not supported.
+
+## Privacy and safety
+
+Archive processing and conversion take place in browser memory. The application does not upload manuscripts, persist them to local storage, or execute LaTeX. It checks archive paths, size limits, checksums and dependencies. No real manuscripts or third-party venue template files are bundled in the repository.
+
+Anonymous mode removes recognized author metadata and can withhold repository links. It does **not** guarantee full anonymity: inspect the manuscript text, acknowledgments, references, filenames, supplemental materials and embedded asset metadata yourself.
+
+## Validation
+
+The converter compares citations, labels, cross-references, figure references and files, figure/table environments, literal tabular cell blocks, display equations, BibTeX files and bibliography keys. The report identifies preservation issues and other items that require attention.
+
+Passing the static checks does not establish compilation success, page-limit compliance, identical scientific meaning, or venue-policy compliance. Always compile and inspect the output.
+
+## Development
+
+```sh
+npm test
+```
+
+Node.js 22 or newer is required to run the tests. The automated test suite uses synthetic fixtures to exercise template adapters, anonymous and final modes, dependency selection, and ZIP validation.
+
+To test additional manuscripts locally, use paths **outside** the repository:
+
+```sh
+node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.zip
+```
+
+### Source layout
+
+- `docs/index.html` — conversion workspace.
+- `docs/styles.css` — responsive interface.
+- `docs/app.mjs` — archive input, settings, display and downloads.
+- `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
+- `docs/zip.mjs` — ZIP32 reading, safety bounds, decompression and export.
+- `tests/test-engine.mjs` — synthetic conversion and archive tests.
+
+## Roadmap
+
+- More template families, including ACM, Springer LNCS, Elsevier and CVPR.
+- More robust LaTeX parsing and package compatibility detection.
+- Compilation diagnostics and rendered layout checks.
+- Page-limit-aware reflow.
+- Additional synthetic regression tests.
+
+## License
+
+Released under the [MIT License](LICENSE).
+
+## Disclaimer
+
+Overleaf Transform is an independent LaTeX utility. It is not affiliated with Overleaf or any conference, journal, publisher or template provider. Always use the official target venue template and verify its current submission requirements.

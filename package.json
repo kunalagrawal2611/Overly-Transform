@@ -1,0 +1,18 @@
+{
+  "name": "overleaf-transform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser-local LaTeX venue template converter",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/test-engine.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kunalagrawal2611/Overly-Transform.git"
+  }
+}
