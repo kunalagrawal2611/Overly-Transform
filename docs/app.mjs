@@ -1,4 +1,4 @@
-import {readZip,makeZip,encode} from './zip.mjs';
+import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs';
 import {projectInfo,convert,reportMarkdown} from './engine.mjs';
 const $=id=>document.getElementById(id);
 const state={source:null,target:null,result:null,busy:false};
@@ -126,8 +126,8 @@ function list(id,items){const el=$(id);el.replaceChildren();for(const item of it
 function renderResult(){
  const {report:r,preview}=state.result;
  text('resultTitle',r.title);text('resultSource',r.source.family);text('resultTarget',r.target.family);text('resultSourceClass',r.source.style||r.source.className);text('resultTargetClass',r.target.style||r.target.className);
- text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt([...state.result.files.values()].reduce((s,b)=>s+b.length,0))+' project content');
- const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript/.test(w));
+ text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt(state.result.archive.size)+' ZIP · verified');
+ const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload/.test(w));
  text('resultBadge',needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
  const body=$('checks');body.replaceChildren();
  for(const check of r.checks){
@@ -151,13 +151,17 @@ $('convert').addEventListener('click',async()=>{
  await new Promise(r=>setTimeout(r,30));
  try{
   state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked});
+  const packaged=await makeProjectZip(state.result.files,state.result.report.main);
+  state.result.archive=packaged.archive;
+  state.result.report.warnings.push(...packaged.warnings);
+  state.result.report.notes.push('ZIP export verified by decompressing and comparing every file byte-for-byte.');
   renderResult();
  }catch(e){state.result=null;show('results',false);error('conversionError',e.message||'Conversion could not be completed.');}
  finally{state.busy=false;$('convert').classList.remove('busy');text('convert','Convert manuscript');refresh();}
 });
 function download(blob,name){
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-$('downloadZip').addEventListener('click',()=>{if(!state.result)return;try{download(makeZip(state.result.files),'converted-'+state.result.report.target.family.toLowerCase()+'-'+state.result.report.mode+'.zip')}catch(e){error('conversionError',e.message);$('conversionError').scrollIntoView();}});
+$('downloadZip').addEventListener('click',()=>{if(!state.result)return;try{download(state.result.archive,'converted-'+state.result.report.target.family.toLowerCase()+'-'+state.result.report.mode+'.zip')}catch(e){error('conversionError',e.message);$('conversionError').scrollIntoView();}});
 $('downloadReport').addEventListener('click',()=>{if(state.result)download(new Blob([reportMarkdown(state.result.report)],{type:'text/markdown'}),'conversion-report.md')});
 refresh();
