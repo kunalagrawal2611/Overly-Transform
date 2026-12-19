@@ -107,3 +107,27 @@ assert(overleafUploadWarnings(new Map([['paper.tex',encode('bad 😀')]]),1,'pap
 const nested=await makeProjectZip(new Map([['sub/paper.tex',encode('a')]]),'sub/paper.tex');
 assert(nested.warnings.some(x=>x.includes('nested')));
 console.log('PASS compressed project export, byte-for-byte roundtrip, and upload preflight.');
+
+// Named author layout: preserve metadata in a width-limited paragraph for
+// tabular-based target styles. Only remove the exact IEEE example exceptions.
+const authorList=latex`A. First Researcher, B. Second Researcher, C. Third Researcher, D. Fourth Researcher, E. Fifth Researcher\thanks{Corresponding author}% source comment
+\thanks{Example University (e-mail: example@example.org)}%
+`;
+const longSource=new Map(source);
+longSource.set('paper.tex',encode(decode(source.get('paper.tex'))
+ .replace(latex`\usepackage{cite}`,latex`\usepackage{cite}
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+\hyphenation{re-search}`)
+ .replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{`+authorList+'}')));
+const wrapped=convert(longSource,target,'paper.tex','example.tex',{mode:'final'});
+assert(wrapped.preview.includes(latex`\author{\parbox[t]{0.94\textwidth}{\raggedright`));
+assert(wrapped.preview.includes(authorList));
+assert(wrapped.preview.includes(latex`\hyphenation{re-search}`));
+assert(!wrapped.preview.includes('IEEE-Xplore'));
+assert(!convert(longSource,target,'paper.tex','example.tex').preview.includes('A. First Researcher'));
+assert(convert(longSource,ieee,'paper.tex','template.tex',{mode:'final'}).preview.includes('IEEE-Xplore'));
+assert(convert(longSource,neurips,'paper.tex','sample.tex',{mode:'final'}).preview.includes(latex`\parbox[t]{0.94\textwidth}{\centering`));
+const separate=new Map(source);
+separate.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{A. Researcher\and B. Researcher}`)));
+assert(convert(separate,target,'paper.tex','example.tex',{mode:'final'}).preview.includes(latex`\author{A. Researcher\And B. Researcher}`));
+console.log('PASS named author wrapping, original metadata, safe boilerplate removal, anonymous mode, and venue separators.');
