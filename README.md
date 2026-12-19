@@ -41,6 +41,12 @@ Archive processing and conversion take place in browser memory. The application 
 
 Anonymous mode removes recognized author metadata and can withhold repository links. It does **not** guarantee full anonymity: inspect the manuscript text, acknowledgments, references, filenames, supplemental materials and embedded asset metadata yourself.
 
+## ZIP export and upload troubleshooting
+
+The exported project uses conventional ZIP32 headers, DEFLATE compression where useful, and explicit folder entries. Every exported file is compared byte-for-byte after reopening the generated archive. Warnings cover published Overleaf upload limits and potentially unsupported editable text characters; these are advisory, not a guarantee of acceptance.
+
+Download the ZIP (not the separate report) and use Overleaf's **New Project → Upload Project**. If it still fails, consult the [Overleaf upload troubleshooting guide](https://docs.overleaf.com/managing-projects-and-files/uploading-a-project). For a large project, import a smaller starter project and add files separately. Do not remove referenced assets without checking dependencies.
+
 ## Validation
 
 The converter compares citations, labels, cross-references, figure references and files, figure/table environments, literal tabular cell blocks, display equations, BibTeX files and bibliography keys. The report identifies preservation issues and other items that require attention.
