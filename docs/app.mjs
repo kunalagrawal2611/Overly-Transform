@@ -1,5 +1,5 @@
-import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs';
+import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=1.5';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=1.5';
 const $=id=>document.getElementById(id);
 const state={source:null,target:null,result:null,busy:false,ai:null};
 const fmt=n=>n>=1024*1024?(n/1024/1024).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
@@ -111,7 +111,7 @@ for(const kind of ['source','target']){
  $(kind+'Clear').addEventListener('click',()=>{if(state.busy)return;state[kind]=null;$(kind+'Input').value='';invalidate();renderFile(kind);});
  $(kind+'Main').addEventListener('change',()=>{invalidate();updateDetected(kind);refresh()});
 }
-document.querySelectorAll('input[name=mode],#redactLinks,#removeSpacing,#reflowTables').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
+document.querySelectorAll('input[name=mode],#redactLinks,#removeSpacing,#reflowTables,#hideLinkBorders').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
 document.querySelectorAll('input[name=aiStatement]').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
 $('aiStatementText').addEventListener('input',()=>{invalidate();refresh()});
 
@@ -181,7 +181,7 @@ function renderResult(){
  const {report:r,preview}=state.result;
  text('resultTitle',r.title);text('resultSource',r.source.family);text('resultTarget',r.target.family);text('resultSourceClass',r.source.style||r.source.className);text('resultTargetClass',r.target.style||r.target.className);
  text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt(state.result.archive.size)+' ZIP · verified');
- const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains/.test(w));
+ const needsReview=r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains|^Kept \d+ complex or nonstandard/.test(w));
  text('resultBadge',needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
  const body=$('checks');body.replaceChildren();
  for(const check of r.checks){
@@ -205,7 +205,7 @@ $('convert').addEventListener('click',async()=>{
  // Yield before scanning so the progress state paints.
  await new Promise(r=>setTimeout(r,30));
  try{
-  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,aiStatement:statementChoice});
+  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,hideLinkBorders:$('hideLinkBorders').checked,aiStatement:statementChoice});
   const packaged=await makeProjectZip(state.result.files,state.result.report.main);
   state.result.archive=packaged.archive;
   state.result.report.warnings.push(...packaged.warnings);

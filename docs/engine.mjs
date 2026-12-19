@@ -1,4 +1,4 @@
-import {decode,encode,makeZip} from './zip.mjs';
+import {decode,encode,makeZip} from './zip.mjs?v=1.5';
 
 const SOURCE_CLASSES=new Set(['article','IEEEtran']);
 const FORMATTING=new Set(['cite','stfloats','dblfloatfix','balance','flushend','geometry','fullpage','titlesec','titling','fancyhdr','setspace','savetrees','anysize','a4wide','lineno','authblk']);
@@ -310,25 +310,108 @@ function safePng(b){
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const sortedEntries=x=>Object.entries(x).sort(([a],[b])=>a.localeCompare(b));
 const countDiff=(a,b)=>Object.keys(a).filter(k=>(b[k]||0)<a[k]);
+// Read only real top-level cell and row separators. The original cell stream
+// is kept byte-for-byte, including macros, math and booktabs rules.
+function tableRows(rows,n){
+ const mask=scanMask(rows),out=[];let depth=0,start=0,row=[];
+ const cleanRules=x=>x.replace(/\\(?:toprule|midrule|bottomrule|hline|addlinespace)(?:\s*\[[^\]]*\])?|\\cmidrule(?:\s*\[[^\]]*\])?(?:\s*\([^)]*\))?\s*\{[^}]*\}/g,'').trim();
+ function finish(end){
+  row.push(cleanRules(mask.slice(start,end)));
+  if(row.some(Boolean)){
+   if(row.length===n)out.push(row);
+   // Whole-table group headings take no part in estimating column widths.
+   else if(row.length!==1||!new RegExp('^\\\\multicolumn\\s*\\{'+n+'\\}').test(row[0]))return false;
+  }
+  row=[];return true;
+ }
+ for(let i=0;i<mask.length;i++){
+  const ch=mask[i];
+  if(ch==='\\'){
+   if(mask[i+1]==='\\'&&depth===0){
+    if(!finish(i))return null;
+    i++;
+    if(mask[i+1]==='*')i++;
+    const opt=group(mask,i+1,'[',']');if(opt)i=opt.end-1;
+    start=i+1;
+   }else i++;
+   continue;
+  }
+  if(ch==='{')depth++;
+  else if(ch==='}')depth--;
+  else if(ch==='&'&&depth===0){row.push(cleanRules(mask.slice(start,i)));start=i+1;}
+  if(depth<0)return null;
+ }
+ if(depth!==0||!finish(mask.length))return null;
+ return out.length?out:null;
+}
+function cellMeasure(cell){
+ // Citations will render authors and years, rather than literal BibTeX keys.
+ const plain=cell.replace(/\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\*?(?:\s*\[[^\]]*\])*\s*\{[^}]*\}/g,'Author et al., 2020')
+  .replace(/\\(?:uparrow|downarrow|alpha|beta|gamma|pm|times|leq|geq)\b/g,'x')
+  .replace(/\\[A-Za-z@]+\*?/g,'').replace(/\\([_&%#])/g,'$1')
+  .replace(/[{}$~]/g,' ').replace(/\s+/g,' ').trim();
+ const numeric=/^(?:[+\-−]?(?:\d+(?:\.\d*)?|\.\d+)(?:\s*(?:x|%|[+\-−])\s*\d*\.?\d*)*|[-–—]+|n\/?a|x)$/i.test(plain);
+ return {plain,length:plain.length,word:Math.max(0,...plain.split(/[\s\-–—]+/).map(x=>x.length)),numeric};
+}
+function flexibleColumns(spec,rows){
+ const n=spec.length,columns=Array.from({length:n},(_,i)=>rows.map(r=>cellMeasure(r[i])));
+ const info=columns.map((col,i)=>{
+  const data=col.slice(1).filter(x=>x.plain),numeric=data.length>0&&data.filter(x=>x.numeric).length/data.length>=.75;
+  const maxWord=Math.max(0,...col.map(x=>x.word));
+  const lengths=data.map(x=>x.length).sort((a,b)=>a-b);
+  const p80=lengths[Math.max(0,Math.ceil(lengths.length*.8)-1)]||0;
+  const max=Math.max(0,...lengths);
+  // Keep short benchmark metrics in naturally sized columns; text or
+  // unusually long headers need wrapping. The first label column flexes.
+  const flex=i===0||!numeric||col[0].length>27;
+  const score=Math.max(9,Math.min(38,Math.max(maxWord*1.25,.60*p80+.40*max,.85*col[0].length)))*(i===0?1.12:1);
+  const citedHeader=/\\(?:[A-Za-z]*cite[A-Za-z]*|nocite)\b/.test(rows[0][i]);
+  return {flex,numeric,score,min:i===0?1.02:citedHeader?.97:.70,align:spec[i]};
+ });
+ const flex=info.filter(x=>x.flex);
+ // Reallocate constrained widths so labels and citation-bearing headers
+ // cannot be starved merely because their body cells are short.
+ if(flex.length===1)flex[0].min=1;
+ const minTotal=flex.reduce((a,x)=>a+x.min,0),minScale=Math.min(1,flex.length/minTotal);
+ let available=flex.length,pending=flex.map((_,i)=>i),widths=[];
+ while(pending.length){
+  const sum=pending.reduce((a,i)=>a+flex[i].score,0);
+  const constrained=pending.filter(i=>available*flex[i].score/sum<flex[i].min*minScale);
+  if(!constrained.length){for(const i of pending)widths[i]=available*flex[i].score/sum;break;}
+  for(const i of constrained){widths[i]=flex[i].min*minScale;available-=widths[i];}
+  pending=pending.filter(i=>!constrained.includes(i));
+ }
+ let remaining=flex.length*100;
+ const weights=widths.map((w,i)=>{const v=i===widths.length-1?remaining:Math.round(w*100);remaining-=v;return v;});
+ let k=0;
+ const columnsSpec=info.map((x,i)=>{
+  if(!x.flex)return x.align;
+  const w=weights[k++]/100;
+  // Prose is easier to scan left-aligned. Preserve original r alignment
+  // and numeric column alignment. No changes to the actual cell text.
+  const align=x.align==='r'?'\\raggedleft':x.numeric&&x.align==='c'?'\\centering':'\\raggedright';
+  return '>{'+(flex.length>1?'\\hsize='+w.toFixed(2)+'\\hsize\\linewidth=\\hsize':'')+align+'\\arraybackslash}X';
+ }).join('');
+ return {columnsSpec,textHeavy:flex.length>1};
+}
 function reflowTables(text){
- // Only resizebox-wrapped plain tabulars with simple l/c/r column specifications.
- // Preserve the entire cell stream and captions; unsupported tables stay unchanged.
+ // Only known full-width resizebox-wrapped plain l/c/r tabulars.
+ // Preserve unsupported contents and report them for visual review.
  const candidates=cmds(text,{resizebox:3}).filter(c=>c.name==='resizebox'&&c.args.length===3&&c.args[1].trim()==='!');
- const edits=[];
+ const edits=[];let skipped=0;
  for(const c of candidates){
   const inner=c.args[2],mask=scanMask(inner);
-  const m=mask.match(/^\s*\\begin\s*\{tabular\}\s*\{([lcr]{3,9})\}/);
-  if(!m||!/^l/.test(m[1]))continue;
-  const e=[...mask.matchAll(/\\end\s*\{tabular\}/g)].pop();if(!e||mask.slice(e.index+e[0].length).trim()||/\\begin\s*\{tabular\}/.test(mask.slice(m[0].length)))continue;
-  const rows=inner.slice(m[0].length,e.index);
-  // If non-first columns contain long prose cells, make them wrapping columns as well.
-  const cells=rows.split(/(?<!\\)&/).slice(1).map(x=>x.split(/\\\\/)[0].trim());
-  const prose=cells.filter(x=>x.length>27&&/[A-Za-z]{5,}/.test(x.replace(/\\cite[A-Za-z]*\{[^}]*\}/g,''))).length;
-  const spec=prose>3?String.raw`>{\raggedright\arraybackslash}X`+String.raw`>{\centering\arraybackslash}X`.repeat(m[1].length-1):String.raw`>{\raggedright\arraybackslash}X`+'c'.repeat(m[1].length-1);
-  const value=String.raw`{\small\setlength{\tabcolsep}{3pt}\begin{tabularx}{\linewidth}{`+spec+'}'+rows+String.raw`\end{tabularx}}`;
+  const m=mask.match(/^\s*\\begin\s*\{tabular\}\s*\{([lcr]{2,12})\}/);
+  if(!m){if(/\\begin\s*\{(?:tabular|tabularx|tabular\*)\}/.test(mask))skipped++;continue;}
+  const e=[...mask.matchAll(/\\end\s*\{tabular\}/g)].pop();
+  if(!e||mask.slice(e.index+e[0].length).trim()||/\\begin\s*\{/.test(mask.slice(m[0].length,e.index))||/\\multirow\b/.test(mask)||!/^\\(?:linewidth|textwidth|columnwidth)$/.test(c.args[0].trim())){skipped++;continue;}
+  const rows=inner.slice(m[0].length,e.index),parsed=tableRows(rows,m[1].length);
+  if(!parsed||parsed.some(row=>row.some(cell=>/\\multicolumn\b/.test(cell)))){skipped++;continue;}
+  const {columnsSpec,textHeavy}=flexibleColumns(m[1],parsed);
+  const value=String.raw`{\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{`+(textHeavy?'1.20':'1.12')+String.raw`}\setlength{\extrarowheight}{1pt}\begin{tabularx}{\linewidth}{`+columnsSpec+'}'+rows+String.raw`\end{tabularx}}`;
   edits.push({...c,value});
  }
- return {text:edit(text,edits),count:edits.length};
+ return {text:edit(text,edits),count:edits.length,skipped};
 }
 // Convert recognized IEEE journal author notes without manufacturing
 // author-to-affiliation relationships or changing the note text.
@@ -371,7 +454,7 @@ function adaptIEEEAuthorNotes(content,notes){
  return {body,affiliations};
 }
 export function convert(source,target,sourceMain,targetMain,options={}){
- const opts={mode:'anonymous',redactLinks:true,removeSpacing:true,reflowTables:true,...options};
+ const opts={mode:'anonymous',redactLinks:true,removeSpacing:true,reflowTables:true,hideLinkBorders:true,...options};
  const raw=decode(source.get(sourceMain)),tpl=decode(target.get(targetMain)),si=docInfo(raw),ti=docInfo(tpl);
  if(!si||!ti)throw Error('Select valid source and template main documents.');
  if(!SOURCE_CLASSES.has(si.className))throw Error('Source class '+si.className+' is not supported by this release. Use IEEEtran or standard article source.');
@@ -424,8 +507,8 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  let pre=stripPreamble(si.pre,source,sourceMain,[...setup.names],ti.family,notes,opts,unused);
  if(opts.mode==='anonymous')pre=commentMask(pre,true);
  let body=transformedBody(si.body,ti.family,opts,notes,removedLinks,true);
- let reflowed=0;
- if(opts.reflowTables&&ti.family!=='IEEE'){const result=reflowTables(body);body=result.text;reflowed+=result.count;}
+ let reflowed=0,skippedTables=0;
+ if(opts.reflowTables&&ti.family!=='IEEE'){const result=reflowTables(body);body=result.text;reflowed+=result.count;skippedTables+=result.skipped;}
  if(opts.mode==='anonymous'&&/\\(?:section\*?|subsection\*?|begin)\{(?:acknowledg(?:e)?ments?|funding|author contributions?)\}/i.test(scanMask(body)))warnings.push('Potential identifying acknowledgment/funding/author contribution section retained. Review and remove identifying content before double-blind submission.');
  const aiReview=inspectAIStatement(source,target,sourceMain,targetMain,original);
  let aiStatus='not-detected';
@@ -457,7 +540,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(original.visited.has(k)){
    let content=decode(source.get(k));
    if(docInfo(content))throw Error('Included file '+k+' contains its own document class/environment; subfiles conversion is not supported.');
-   let edited=transformedBody(content,ti.family,opts,notes,removedLinks);if(opts.reflowTables&&ti.family!=='IEEE'){const r=reflowTables(edited);edited=r.text;reflowed+=r.count;}output.set(k,encode(edited));
+   let edited=transformedBody(content,ti.family,opts,notes,removedLinks);if(opts.reflowTables&&ti.family!=='IEEE'){const r=reflowTables(edited);edited=r.text;reflowed+=r.count;skippedTables+=r.skipped;}output.set(k,encode(edited));
   }else{
    let b=source.get(k);
    // Remove obsolete source venue class/style/bibliography style support.
@@ -489,12 +572,14 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(opts.mode==='anonymous')warnings.push('Anonymity is not guaranteed: inspect prose, acknowledgments, bibliography, file names, non-PNG asset metadata and embedded image text manually.');
  // Avoid accidental duplicates of bibliography style and insert before the end of the document.
  const usesBibtex=/\\bibliography\s*\{/.test(scanMask(allTex));
- if(reflowed){notes.push('Reflowed '+reflowed+' simple resizebox-wrapped table(s) into wrapping tabularx columns without changing table cells. Inspect rendered widths.');}
+ if(reflowed){notes.push('Reflowed '+reflowed+' simple resizebox-wrapped table(s) with content-aware column widths, wrapping prose and improved row spacing. Table cells were preserved. Inspect rendered widths.');}
+ if(skippedTables)warnings.push('Kept '+skippedTables+' complex or nonstandard resizebox-wrapped table(s) unchanged instead of risking cell corruption; review rendered widths and alignment.');
  const addReflow=reflowed&&!setup.names.has('tabularx')&&!/\\usepackage(?:\[[^\]]*\])?\{[^}]*tabularx/.test(pre)?['\\usepackage{tabularx}']:[];
  const preamble=[ti.classDeclaration,...setup.lines,pre,...addReflow,si.titleRaw||'\\title{'+si.title+'}',author];
  if(ti.family==='Article')preamble.push('\\date{}');
  if(opts.mode==='final'&&ti.family==='ICLR')preamble.push('\\iclrfinalcopy');
  if(setup.names.has('hyperref')||/\\usepackage(?:\[[^\]]*\])?\{[^}]*hyperref/.test(pre)){
+  if(opts.hideLinkBorders){preamble.push('\\hypersetup{hidelinks}');notes.push('Removed visible hyperlink borders while keeping links clickable.');}
   if(opts.mode==='anonymous')preamble.push('\\hypersetup{pdfauthor={Anonymous authors}}');
  }
  const result=preamble.filter(Boolean).join('\n')+'\n\n\\begin{document}\n\\maketitle\n'+body.trim()+'\n'+(usesBibtex?'\\bibliographystyle{'+setup.bibstyle+'}\n':'')+'\\end{document}\n';
