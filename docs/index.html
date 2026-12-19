@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Overleaf Transform — LaTeX Venue Converter</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="nav">
+      <a href="#" class="brand" aria-label="Overleaf Transform home"><span class="mark"><span></span><span></span></span><span>Overleaf<span class="brand-accent">Transform</span><small>LATEX VENUE CONVERTER</small></span></a>
+      <nav aria-label="Main navigation"><a href="#converter">Converter</a><a href="#support">Supported templates</a><a href="#privacy">Privacy</a></nav>
+      <button class="button ghost small" id="demoTop">Try sample</button>
+    </div>
+  </header>
+  <main class="wrap" id="converter">
+    <section class="hero">
+      <div><p class="eyebrow">RESEARCH PAPER MIGRATION</p><h1>Change the venue.<br>Keep the research.</h1><p class="lead">Move your LaTeX manuscript into a new conference or journal template, without rewriting the paper.</p></div>
+      <div class="privacy-note"><span class="lock-icon" aria-hidden="true">▣</span><div><strong>Your manuscript stays with you</strong><p>Files are processed on this device. No account, API key, or server upload.</p></div></div>
+    </section>
+
+    <section class="workspace" aria-label="Conversion workspace">
+      <div class="work-header"><div><h2>Convert a manuscript</h2><p>Choose your original source project and the venue's actual LaTeX template.</p></div><button class="button textbtn" id="demoButton">Load a synthetic example</button></div>
+      <div class="steps" aria-label="Conversion progress"><div class="step current" id="step1"><span>1</span> Upload projects</div><div class="step-line"></div><div class="step" id="step2"><span>2</span> Configure</div><div class="step-line"></div><div class="step" id="step3"><span>3</span> Review &amp; export</div></div>
+      <div class="uploads">
+        <article class="upload-card">
+          <div class="card-top"><div class="type-icon source-icon">S</div><div><h3>Source manuscript</h3><p>Original paper and its dependencies</p></div></div>
+          <label class="dropzone" id="sourceDrop" for="sourceInput">
+            <span class="file-symbol" aria-hidden="true"><span>ZIP</span></span>
+            <strong id="sourceDropLabel">Drop source ZIP here</strong>
+            <span>or click to browse</span>
+            <small>.zip · up to 180 MB expanded</small>
+            <input id="sourceInput" type="file" accept=".zip,application/zip" class="file-input">
+          </label>
+          <div class="file-details hidden" id="sourceDetails">
+            <div class="file-row"><span class="file-check">✓</span><div class="selection"><strong id="sourceName"></strong><small id="sourceMeta"></small></div><button type="button" class="button iconbtn" id="sourceClear" aria-label="Remove source">×</button></div>
+            <label for="sourceMain">Main LaTeX document</label><select id="sourceMain"></select>
+            <div class="detected" id="sourceDetected"></div>
+          </div>
+        </article>
+        <article class="upload-card">
+          <div class="card-top"><div class="type-icon target-icon">T</div><div><h3>Target venue</h3><p>Official template/style files</p></div></div>
+          <label class="dropzone" id="targetDrop" for="targetInput">
+            <span class="file-symbol" aria-hidden="true"><span>ZIP</span></span>
+            <strong id="targetDropLabel">Drop target template ZIP here</strong>
+            <span>or click to browse</span>
+            <small>.zip · template sample .tex required</small>
+            <input id="targetInput" type="file" accept=".zip,application/zip" class="file-input">
+          </label>
+          <div class="file-details hidden" id="targetDetails">
+            <div class="file-row"><span class="file-check">✓</span><div class="selection"><strong id="targetName"></strong><small id="targetMeta"></small></div><button type="button" class="button iconbtn" id="targetClear" aria-label="Remove target">×</button></div>
+            <label for="targetMain">Template example document</label><select id="targetMain"></select>
+            <div class="detected" id="targetDetected"></div>
+          </div>
+        </article>
+      </div>
+      <div id="fileError" role="alert" class="alert error hidden"></div>
+      <section class="settings" aria-labelledby="settings-title">
+        <div class="settings-head"><h3 id="settings-title">Conversion settings</h3><p>Control how review metadata and formatting are handled.</p></div>
+        <div class="settings-grid">
+          <fieldset><legend>Submission mode</legend>
+            <label class="radio-card"><input type="radio" name="mode" value="anonymous" checked><span><strong>Anonymous review</strong><small>Use template review mode and remove author block.</small></span></label>
+            <label class="radio-card"><input type="radio" name="mode" value="final"><span><strong>Named / final submission</strong><small>Keep standard author block and enable recognized final mode.</small></span></label>
+          </fieldset>
+          <fieldset><legend>Conversion options</legend>
+            <label class="check-label"><input type="checkbox" id="redactLinks" checked><span><strong>Withhold repository links for review</strong><small>GitHub, GitLab, Bitbucket; inspect third-party links afterward.</small></span></label>
+            <label class="check-label"><input type="checkbox" id="removeSpacing" checked><span><strong>Remove manual vertical spacing</strong><small>Let the target style control spacing.</small></span></label>
+            <label class="check-label"><input type="checkbox" id="reflowTables" checked><span><strong>Reflow simple resized tables</strong><small>Wrap text in supported single-column tables without changing cells.</small></span></label>
+          </fieldset>
+        </div>
+      </section>
+      <div class="action-row"><div class="action-hint" id="actionHint">Upload both ZIP files to begin.</div><button class="button primary" id="convert" disabled>Convert manuscript</button></div>
+      <div id="conversionError" class="alert error hidden" role="alert"></div>
+    </section>
+    <section class="results hidden" id="results" aria-labelledby="result-title">
+      <div class="result-header"><div><p class="eyebrow">CONVERTED PROJECT</p><h2 id="result-title">Review the conversion</h2><p id="resultTitle"></p></div><span id="resultBadge" class="status-tag">Draft generated · static checks</span></div>
+      <div class="result-overview">
+        <div class="metric"><span>Source</span><strong id="resultSource"></strong><small id="resultSourceClass"></small></div>
+        <div class="metric"><span>Target</span><strong id="resultTarget"></strong><small id="resultTargetClass"></small></div>
+        <div class="metric"><span>Integrity checks</span><strong id="resultPassed"></strong><small>Static preservation checks</small></div>
+        <div class="metric"><span>Output files</span><strong id="resultFiles"></strong><small id="resultFileSize"></small></div>
+      </div>
+      <div class="alert warning"><strong>Review before submission</strong><p>Compilation, page limits and complete anonymity are not verified in this browser release. Inspect the generated project and compile it in Overleaf.</p></div>
+      <div class="result-columns">
+        <div class="check-panel">
+          <h3>Preservation checks</h3>
+          <table><thead><tr><th scope="col">Component</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Status</th></tr></thead><tbody id="checks"></tbody></table>
+        </div>
+        <div class="review-panel"><h3>What needs your attention</h3><ul class="warnings" id="warnings"></ul><details><summary>Formatting changes</summary><ul class="notes" id="changes"></ul></details></div>
+      </div>
+      <div class="preview-panel"><div class="preview-head"><h3>LaTeX preview</h3><div class="tabs" role="tablist" aria-label="Preview source and output"><button class="tab selected" id="tabConverted" role="tab" aria-selected="true" aria-controls="preview">Converted</button><button class="tab" id="tabOriginal" role="tab" aria-selected="false" aria-controls="preview">Original</button></div></div><pre id="preview" role="tabpanel" aria-label="LaTeX source"></pre><details class="files"><summary>Included project files</summary><ul id="fileList"></ul></details></div>
+      <div class="download-box"><div><h3>Your Overleaf project</h3><p>Main document: <code id="mainPath"></code>. Use <strong>pdfLaTeX / BibTeX</strong> unless the supplied template says otherwise.</p></div><div class="download-actions"><button class="button secondary" id="downloadReport">Download report</button><button class="button primary" id="downloadZip">Download ZIP</button></div></div>
+    </section>
+
+    <section class="info-section" id="support"><div class="info-title"><h2>Template support</h2><p>Adapters are deliberately bounded to avoid silently corrupting manuscripts. Upload the template itself, not just a venue name.</p></div><div class="support-grid">
+      <article><strong>Source projects</strong><p>IEEEtran and standard LaTeX article with literal title, document structure and standard author blocks.</p><span class="available">Supported</span></article>
+      <article><strong>Target venues</strong><p>ICLR, NeurIPS, IEEEtran and standard article. Exact uploaded style files are retained.</p><span class="available">Supported</span></article>
+      <article><strong>Other venue families</strong><p>ACM, Springer LNCS, Elsevier, CVPR and custom classes need additional adapters. Complex macros and BibLaTeX are not supported yet.</p><span class="review-text">Not yet supported</span></article>
+    </div></section>
+    <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
+  </main>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v1.0</span></footer>
+</body>
+</html>
