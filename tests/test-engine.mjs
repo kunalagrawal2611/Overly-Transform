@@ -201,3 +201,45 @@ commentTarget.set('example.tex',encode(decode(target.get('example.tex')).replace
 assert.equal(inspectAIStatement(source,commentTarget,'paper.tex','example.tex').needed,false);
 assert.equal(inspectAIStatement(source,ieee,'paper.tex','template.tex').needed,false);
 console.log('PASS required/optional detection, no silent insertion, exact approved text, omission warning, empty/invalid edit rejection, and existing disclosure preservation.');
+
+// The table planner analyzes top-level separators only and preserves all cells.
+const textRows=latex`\toprule
+ & Description & Other source \cite{paper2020} & Reference \cite{paper2020}\\
+\midrule
+Long descriptive label & several words describing a complex research procedure & a short description & yes\\
+Second label & {one \& two} with \textbf{important findings} & no & yes\\
+Third label & more detailed context and a long descriptive value & no & yes\\
+Fourth label & another detailed phrase describing the result & maybe & yes\\
+\bottomrule`;
+const numericRows=latex`\toprule
+Model & Score & Value\\
+\midrule
+A long model label & 0.91 & \textbf{0.82}\\
+Another model & 0.81 & 0.62\\
+\multicolumn{3}{l}{\textit{Reference methods}}\\
+C & 0.75 & 0.70\\
+\bottomrule`;
+const complexRows=latex`\multicolumn{2}{c}{Spanning header} & C\\
+A & B & C\\`;
+const wrapTable=(spec,rows)=>latex`\begin{table*}\caption{Test layout}\resizebox{\textwidth}{!}{\begin{tabular}{`+spec+'}\n'+rows+'\n'+latex`\end{tabular}}\end{table*}`;
+const tabSource=new Map(source);
+tabSource.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\bibliographystyle{IEEEtran}`,()=>wrapTable('lccc',textRows)+'\n'+wrapTable('lcc',numericRows)+'\n'+wrapTable('lcc',complexRows)+'\n'+latex`\bibliographystyle{IEEEtran}`)));
+const tables=convert(tabSource,target,'paper.tex','example.tex',{mode:'final'});
+assert(tables.preview.includes(latex`\renewcommand{\arraystretch}{1.20}\setlength{\extrarowheight}{1pt}`));
+assert(tables.preview.includes(latex`\renewcommand{\arraystretch}{1.12}`));
+assert(tables.preview.includes(latex`\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xcc}`));
+assert(tables.preview.includes(textRows.replaceAll(latex`\cite{`,latex`\citep{`)));
+assert(tables.preview.includes(numericRows));
+assert(tables.preview.includes(latex`\resizebox{\textwidth}{!}{\begin{tabular}{lcc}`+'\n'+complexRows));
+assert(tables.report.warnings.some(w=>w.includes('complex or nonstandard')));
+assert(tables.report.checks.every(c=>c.ok),JSON.stringify(tables.report.checks));
+let weights=[...tables.preview.matchAll(/\\hsize=(\d+\.\d+)\\hsize/g)].map(m=>Number(m[1]));
+assert.equal(weights.length,4);
+assert(Math.abs(weights.reduce((x,y)=>x+y,0)-4)<.0001);
+assert(new Set(weights).size>1);
+assert(weights[2]>=.96&&weights[3]>=.96);
+assert(tables.preview.includes(latex`\hypersetup{hidelinks}`));
+const noReflow=convert(tabSource,target,'paper.tex','example.tex',{mode:'final',reflowTables:false,hideLinkBorders:false});
+assert(!noReflow.preview.includes(latex`\begin{tabularx}`));
+assert(!noReflow.preview.includes(latex`\hypersetup{hidelinks}`));
+console.log('PASS adaptive table widths, numeric alignment, spacing, exact cells, full-span headings, unsafe partial spans, and optional clean links.');
