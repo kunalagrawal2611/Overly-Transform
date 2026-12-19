@@ -329,3 +329,33 @@ assert(dynamic.report.checks.every(c=>c.ok),JSON.stringify(dynamic.report.checks
 assert(dynamic.report.warnings.some(w=>w.startsWith('Experimental conversion:')));
 assert(dynamic.files.has('customvenue.cls'));
 console.log('PASS experimental template detection, Springer and Elsevier front matter, linked authors, class-managed bibliography, anonymous identity removal, custom classes and exact manuscript preservation.');
+
+// Official-style package layout: Windows-1252 quotation marks in comments,
+// nested .bst files, class-managed bibliography, and IEEE grouped affiliations.
+const legacyComment=Uint8Array.from([...encode('% Official-style note: '),0x93,...encode('example'),0x94,13,10]);
+const appendBytes=(a,b)=>Uint8Array.from([...a,...b]);
+const springerPackage=new Map(sn);
+springerPackage.set('sample.tex',appendBytes(legacyComment,encode(decode(sn.get('sample.tex')).replace('\\begin{document}','\\usepackage{algorithm}\n\\usepackage{algorithmicx}\n\\usepackage{algpseudocode}\n\\begin{document}'))));
+springerPackage.set('bst/sn-mathphys-num.bst',appendBytes(legacyComment,encode('ENTRY {} {} {}\n')));
+const grouped=new Map(source);
+grouped.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{Alice Researcher, Bob Example, and Carol Scientist$^*$\thanks{$^*$Corresponding author}\thanks{A. Researcher and C. Scientist are with University One (e-mail: alice_r@example.edu; carol@example.edu).}\thanks{B. Example is with University Two (e-mail: bob@example.edu).}}`)));
+assert.equal(projectInfo(springerPackage).candidates[0].family,'Springer Nature');
+const sv=convert(grouped,springerPackage,'paper.tex','sample.tex',{experimental:true,mode:'final'});
+assert(sv.preview.includes(latex`\author[1]{\fnm{Alice} \sur{Researcher}}\email{alice\_r@example.edu}`));
+assert(sv.preview.includes(latex`\author[2]{\fnm{Bob} \sur{Example}}\email{bob@example.edu}`));
+assert(sv.preview.includes(latex`\author*[1]{\fnm{Carol} \sur{Scientist}}\email{carol@example.edu}`));
+assert(sv.preview.includes(latex`\affil*[1]{\orgname{University One}}`));
+assert(sv.preview.includes(latex`\affil[2]{\orgname{University Two}}`));
+assert(sv.preview.includes(latex`\providecommand{\burl}[1]{\url{#1}}`));
+assert(!sv.preview.includes(latex`\usepackage{algorithm}`));
+assert(sv.files.has('sn-mathphys-num.bst')&&!sv.files.has('bst/sn-mathphys-num.bst'));
+assert(decode(sv.files.get('sn-mathphys-num.bst')).includes('ENTRY {} {} {}'));
+assert(!overleafUploadWarnings(sv.files,15000,'paper.tex').some(w=>w.includes('encoding')));
+assert(sv.report.checks.every(c=>c.ok));
+assert(sv.report.warnings.some(w=>w.includes('Email addresses were mapped')));
+const sa=convert(grouped,springerPackage,'paper.tex','sample.tex',{experimental:true,mode:'anonymous'});
+assert(!/Alice|Bob|Carol|example\.edu|University One|University Two/.test(sa.preview));
+assert(sa.report.checks.every(c=>c.ok));
+assert.throws(()=>decode(Uint8Array.from([...encode('% comment\r'),...encode('active '),0x93])),/Non-UTF-8/);
+assert.throws(()=>decode(Uint8Array.from([...encode('\\begin{verbatim}\n% '),0x93,...encode('\n\\end{verbatim}')])),/Non-UTF-8/);
+console.log('PASS official-style encoding, nested bibliography styles, URL-safe bibliography, structured authors, corresponding affiliation and anonymous mode.');
