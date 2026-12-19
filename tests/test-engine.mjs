@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {readZip,makeZip,encode,decode} from '../docs/zip.mjs';
+import {readZip,makeZip,makeProjectZip,overleafUploadWarnings,encode,decode} from '../docs/zip.mjs';
 import {projectInfo,convert} from '../docs/engine.mjs';
 const latex=String.raw;
 const source=new Map([
@@ -70,7 +70,7 @@ if(sp&&tp){
  assert(r.report.checks.every(c=>c.ok));
  assert(r.report.files.some(x=>x.endsWith('.bib')));
  assert(r.report.files.some(x=>x.endsWith('iclr2027_conference.sty')));
- const archive=await makeZip(r.files).arrayBuffer();
+ const archive=await (await makeProjectZip(r.files,r.report.main)).archive.arrayBuffer();
  if(destination)await fs.writeFile(destination,new Uint8Array(archive));
 }
 // Adapter-mode and input-boundary checks.
@@ -93,3 +93,17 @@ assert.throws(()=>makeZip(new Map([['../escape.tex',encode('bad')]])),/Unsafe ZI
 const blob=makeZip(new Map([['test.tex',encode('valid')]])),corrupt=new Uint8Array(await blob.arrayBuffer());corrupt[38]^=1;
 await assert.rejects(()=>readZip(corrupt),/integrity check failed/);
 console.log('PASS ICLR final mode, NeurIPS mode, IEEE target, unsupported class, unsafe path and corrupt ZIP rejection.');
+
+// Export regression: real DEFLATE, conventional folder records, root main first,
+// independent archive readers can read the generated project.
+const exportFixture=new Map([['paper.tex',encode('\\documentclass{article}\n'.repeat(100))],['data/figure.png',new Uint8Array([137,80,78,71,13,10,26,10])]]);
+const pkg=await makeProjectZip(exportFixture,'paper.tex');
+const compressed=await readZip(await pkg.archive.arrayBuffer(),{preservePaths:true});
+assert.deepEqual(compressed, new Map([['paper.tex',exportFixture.get('paper.tex')],['data/figure.png',exportFixture.get('data/figure.png')]]));
+assert(pkg.archive.size < makeZip(exportFixture).size);
+assert.equal(pkg.warnings.length,0);
+assert(overleafUploadWarnings(new Map(Array.from({length:181},(_,i)=>[i+'.tex',encode('a')])),1,'0.tex').some(x=>x.includes('180')));
+assert(overleafUploadWarnings(new Map([['paper.tex',encode('bad 😀')]]),1,'paper.tex').some(x=>x.includes('unsupported text')));
+const nested=await makeProjectZip(new Map([['sub/paper.tex',encode('a')]]),'sub/paper.tex');
+assert(nested.warnings.some(x=>x.includes('nested')));
+console.log('PASS compressed project export, byte-for-byte roundtrip, and upload preflight.');
