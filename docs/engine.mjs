@@ -181,6 +181,10 @@ function stripPreamble(pre,source,sourceMain,targetPkgNames,targetFamily,notes,o
    for(const n of kept)packageNames.add(n);
    if(kept.length<names.length){const removed=names.filter(n=>!kept.includes(n));notes.push('Removed or replaced source formatting package(s): '+removed.join(', ')+'.');list.push({...c,value:kept.length?'\\usepackage'+c.opts.map(o=>'['+o+']').join('')+'{'+kept.join(',')+'}':''});}
   }
+  if(c.name==='hyphenation'&&targetFamily!=='IEEE'&&find(pre,'documentclass')[0]?.args[0]==='IEEEtran'&&compact(c.args[0]||'')==='op-tical net-works semi-conduc-tor IEEE-Xplore'){
+   list.push({...c,value:''});
+   notes.push('Removed the standard IEEE sample hyphenation list; custom hyphenation rules are retained.');
+  }
   if(['bibliographystyle'].includes(c.name))list.push({...c,value:''});
  }
  return edit(pre,list).trim();
@@ -300,6 +304,24 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(authorTokens.length!==1)throw Error('Named mode requires exactly one standard author block; adapt multiple or class-specific author declarations manually.');
   if(ti.family!=='IEEE'&&/\\IEEEauthorblock[NA]|\\(?:affiliation|institute|email)\b/.test(authorTokens[0].args[0]||''))throw Error('The source author block uses class-specific syntax that needs manual mapping. Use anonymous mode or simplify authors first.');
   author=authorTokens[0].raw;
+  if(['ICLR','NeurIPS'].includes(ti.family)){
+   const content=authorTokens[0].args[0]||'';
+   const masked=scanMask(content);
+   if(!/\\(?:And|AND)\b/.test(masked)){
+    if(/\\and\b/.test(masked)){
+     author='\\author{'+edit(content,find(content,'and').map(c=>({start:c.start,end:c.nameEnd,value:'\\And'})))+'}';
+     notes.push('Mapped standard author separators to the target venue author blocks.');
+    }else{
+     // These target styles place author content in an unbreakable tabular cell.
+     // Use a bounded paragraph inside that cell without changing its font size
+     // or changing/reordering names, affiliation notes, emails or footnote text.
+     const align=ti.family==='ICLR'?'\\raggedright':'\\centering';
+     author='\\author{\\parbox[t]{0.94\\textwidth}{'+align+'\n'+content.trimEnd()+'\n}}';
+     notes.push('Wrapped the named author block within the target page width; original author metadata and order retained.');
+     warnings.push('Review the formatted author block and affiliations in the PDF; complex institution grouping may require manual mapping to the template.');
+    }
+   }
+  }
  }
  let pre=stripPreamble(si.pre,source,sourceMain,[...setup.names],ti.family,notes,opts,unused);
  if(opts.mode==='anonymous')pre=commentMask(pre,true);
