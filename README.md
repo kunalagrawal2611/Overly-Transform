@@ -7,7 +7,8 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 1. Export your source paper as a ZIP with its `.tex`, bibliography, figures and dependencies.
 2. Download the desired venue's LaTeX template as a ZIP, including its sample `.tex` document and style files.
 3. Open the converter, select the two archives, and choose anonymous review or named/final mode.
-4. Convert the manuscript, review the preservation checks and download the output ZIP and report.
+4. If a target AI-use disclosure is detected, review the uploaded template instructions and exact editable LaTeX snippet. Explicitly choose whether to include it or omit it.
+5. Convert the manuscript, review the preservation checks and download the output ZIP and report.
 5. Import the converted ZIP into Overleaf or another LaTeX editor. Compile and inspect the result before submitting.
 
 Use the built-in synthetic example to try conversion without supplying any research files.
@@ -36,6 +37,10 @@ The `docs/` directory contains the complete static site, including a `.nojekyll`
 The converter uses the actual supplied target template rather than recreating its style files. Unknown document classes, complex or dynamically generated LaTeX, and BibLaTeX/Biber workflows are not supported.
 
 Named ICLR and NeurIPS conversions wrap flat author lists within the text width, preserving author order and original affiliation/correspondence details. Recognized trailing IEEE affiliation descriptions are displayed below the authors without redundant footnote symbols; duplicated manual corresponding-author asterisks are removed when the target style generates its own marker. Unrecognized author footnotes are retained for review. Standard author separators are mapped to target-style separators. Review the resulting author and affiliation layout in the compiled PDF; custom author macros and complex institutional grouping may require manual editing. The exact IEEE example hyphenation list is removed for non-IEEE targets, while custom hyphenation rules remain.
+
+### AI-use disclosure review
+
+When a supported target example contains a recognizable AI-use statement, the converter shows the supplied template instructions and an editable LaTeX starter before conversion. Choose **Include this text** to insert the exact edited snippet or **Do not include** to leave it out. A required-but-omitted declaration is recorded as a warning; no assumptions about actual AI use are made. An existing source disclosure is preserved instead of duplicated, including statements in reachable input files. Detection is heuristic, so verify the venue requirements and disclosure accuracy manually.
 
 ## Privacy and safety
 
