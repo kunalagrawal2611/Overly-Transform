@@ -7,11 +7,12 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 1. Export your source paper as a ZIP with its `.tex`, bibliography, figures and dependencies.
 2. Download the desired venue's LaTeX template as a ZIP, including its sample `.tex` document and style files.
 3. Open the converter, select the two archives, and choose anonymous review or named/final mode.
-4. If a target AI-use disclosure is detected, review the uploaded template instructions and exact editable LaTeX snippet. Explicitly choose whether to include it or omit it.
-5. Convert the manuscript, review the preservation checks and download the output ZIP and report.
-5. Import the converted ZIP into Overleaf or another LaTeX editor. Compile and inspect the result before submitting.
+4. Review the detected conversion plan; explicitly approve the experimental mode if the template has no established adapter.
+5. If a target AI-use disclosure is detected, review the uploaded template instructions and exact editable LaTeX snippet. Explicitly choose whether to include it or omit it.
+6. Convert the manuscript, review the preservation checks and download the output ZIP and report.
+7. Import the converted ZIP into Overleaf or another LaTeX editor. Compile and inspect the result before submitting.
 
-Use the built-in synthetic example to try conversion without supplying any research files.
+Use the built-in synthetic examples to try adapter or unfamiliar-template conversion without supplying any research files.
 
 ### Run locally
 
@@ -27,16 +28,16 @@ Open <http://localhost:8000> in a recent browser that supports raw DEFLATE strea
 
 The `docs/` directory contains the complete static site, including a `.nojekyll` file. Configure GitHub Pages for the repository's default branch with `/docs` as the publishing folder.
 
-## Supported templates
+## Supported templates and template-driven drafts
 
-| Direction | Supported families |
+| Mode | Template families |
 | --- | --- |
-| Source | IEEEtran, standard LaTeX article |
-| Target | ICLR and NeurIPS (recognized article-based styles), IEEEtran, standard LaTeX article |
+| Established adapter | IEEEtran, standard article, ICLR, NeurIPS |
+| Experimental template-driven | Springer LNCS (`llncs`), Springer Nature (`sn-jnl`), Elsevier (`elsarticle`, CAS), ACM, CVPR/ICML and other custom classes |
 
-The converter uses the actual supplied target template rather than recreating its style files. Unknown document classes, complex or dynamically generated LaTeX, and BibLaTeX/Biber workflows are not supported.
+The converter inspects the selected template's actual class, packages, title and author commands, abstract form, keyword declarations, bibliography style and column indicators. It retains the supplied class/style files instead of recreating them. Established adapters remain the default for known layouts. Experimental conversion is explicitly opt-in and is always marked for review.
 
-Named ICLR and NeurIPS conversions wrap flat author lists within the text width, preserving author order and original affiliation/correspondence details. Recognized trailing IEEE affiliation descriptions are displayed below the authors without redundant footnote symbols; duplicated manual corresponding-author asterisks are removed when the target style generates its own marker. Unrecognized author footnotes are retained for review. Standard author separators are mapped to target-style separators. Review the resulting author and affiliation layout in the compiled PDF; custom author macros and complex institutional grouping may require manual editing. The exact IEEE example hyphenation list is removed for non-IEEE targets, while custom hyphenation rules remain.
+Springer and Elsevier structural mappings are exercised with synthetic fixtures; a particular journal's class version, policy and compilation still need verification against the official uploaded template. Generic conversion uses literal front matter, and does not execute macros or infer unknown author affiliations from names. Unmapped affiliation/contact details are kept as separate text for named drafts, and the original metadata declarations are retained in named-only comments. Unknown preamble definitions may require manual migration. The generated output is a draft, not a guarantee that arbitrary TeX will compile. BibLaTeX/Biber workflows remain unsupported.
 
 ### Table layout review
 
