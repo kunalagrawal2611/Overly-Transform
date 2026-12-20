@@ -1,5 +1,5 @@
-import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.1';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.1';
+import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.1.1';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.1.1';
 const $=id=>document.getElementById(id);
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
 const fmt=n=>n>=1024*1024?(n/1024/1024).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';

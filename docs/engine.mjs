@@ -1,4 +1,4 @@
-import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.1';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.1.1';
 
 const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
@@ -474,7 +474,7 @@ function reflowTables(text){
 }
 // Convert recognized IEEE journal author notes without manufacturing
 // author-to-affiliation relationships or changing the note text.
-function adaptIEEEAuthorNotes(content,notes){
+function adaptIEEEAuthorNotes(content,notes,{relocateAffiliations=true}={}){
  const commands=find(content,'thanks').filter(c=>c.args.length===1&&!c.opts.length);
  const masked=scanMask(content),edits=[],affiliations=[];
  const manualStar=/(?:\$\s*\^\s*(?:\{\s*\*\s*\}|\*)\s*\$|\\textsuperscript\s*\{\s*\*\s*\})\s*$/;
@@ -494,7 +494,7 @@ function adaptIEEEAuthorNotes(content,notes){
  // and institution/contact details as nonbold, unmarked author-block text.
  // Stop at any intervening author text or unrecognized footnote.
  let boundary=content.length;
- for(let i=commands.length-1;i>=0;i--){
+ for(let i=commands.length-1;relocateAffiliations&&i>=0;i--){
   const c=commands[i],note=c.args[0];
   if(masked.slice(c.end,boundary).trim()||
      !/\b(?:is|are|was|were)\s+(?:with|at|affiliated\s+with)\s+/i.test(scanMask(note))||
@@ -509,7 +509,7 @@ function adaptIEEEAuthorNotes(content,notes){
  // Spaces/comments left after moving the trailing notes can form a blank
  // paragraph in the non-long author macro. Remove only empty comment lines
  // in this newly adapted author block; preserve the TeX content itself.
- const body=affiliations.length?cleaned.replace(/^[ \t]*(?:%[^\n]*)?\n/gm,'').trimEnd():cleaned.trimEnd();
+ const body=!relocateAffiliations?cleaned:affiliations.length?cleaned.replace(/^[ \t]*(?:%[^\n]*)?\n/gm,'').trimEnd():cleaned.trimEnd();
  return {body,affiliations};
 }
 // Splits lists without treating commas or row separators inside TeX
@@ -781,6 +781,13 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(authorTokens.length!==1)throw Error('Named mode requires exactly one standard author block; adapt multiple or class-specific author declarations manually.');
   if(ti.family!=='IEEE'&&/\\IEEEauthorblock[NA]|\\(?:affiliation|institute|email)\b/.test(authorTokens[0].args[0]||''))throw Error('The source author block uses class-specific syntax that needs manual mapping. Use anonymous mode or simplify authors first.');
   author=authorTokens[0].raw;
+  // Standard article already assigns its own footnote symbols. Preserve
+  // affiliation footnotes and remove only an explicit duplicated star.
+  if(ti.family==='Article'&&ti.className==='article'&&si.family==='IEEE'){
+   const content=authorTokens[0].args[0]||'';
+   const fixed=adaptIEEEAuthorNotes(content,notes,{relocateAffiliations:false});
+   if(fixed.body!==content)author='\\author{'+fixed.body+'}';
+  }
   if(['ICLR','NeurIPS'].includes(ti.family)){
    const originalAuthor=authorTokens[0].args[0]||'';
    const originalMask=scanMask(originalAuthor);
@@ -908,7 +915,12 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(opts.hideLinkBorders){preamble.push('\\hypersetup{hidelinks}');notes.push('Removed visible hyperlink borders while keeping links clickable.');}
   if(opts.mode==='anonymous')preamble.push('\\hypersetup{pdfauthor={Anonymous authors}}');
  }
- const result=preamble.filter(Boolean).join('\n')+'\n\n\\begin{document}\n'+(header?header.body:'\\maketitle\n')+body.trim()+'\n'+(usesBibtex&&setup.bibstyle!=='class-managed'?'\\bibliographystyle{'+setup.bibstyle+'}\n':'')+'\\end{document}\n';
+ // Single-column top floats inherited from IEEE can otherwise precede
+ // the ICLR title in short papers. Suppress only title-page top floats;
+ // leave subsequent placement specifiers and all float content unchanged.
+ const protectICLRTitle=ti.family==='ICLR'&&!header&&((original.envs.figure||0)+(original.envs.table||0)>0);
+ if(protectICLRTitle)notes.push('Prevented top-positioned floats from appearing above the ICLR title on the first page; later float placements are unchanged.');
+ const result=preamble.filter(Boolean).join('\n')+'\n\n\\begin{document}\n'+(header?header.body:'\\maketitle\n'+(protectICLRTitle?'\\suppressfloats[t]\n':''))+body.trim()+'\n'+(usesBibtex&&setup.bibstyle!=='class-managed'?'\\bibliographystyle{'+setup.bibstyle+'}\n':'')+'\\end{document}\n';
  // Output only source dependencies and target support; retain root path of the selected source main.
  output.set(sourceMain,encode(result));
  const final=inventory(output,sourceMain);
