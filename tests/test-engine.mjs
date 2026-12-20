@@ -151,6 +151,18 @@ for(const [t,m] of [[target,'example.tex'],[neurips,'sample.tex']]){
  assert(!anon.preview.includes('a@example.org')&&!anon.preview.includes('b@example.org'));
 }
 assert(convert(correspondenceSource,ieee,'paper.tex','template.tex',{mode:'final'}).preview.includes(correspondenceBlock));
+// Standard article supplies its own corresponding-author footnote symbol;
+// do not duplicate the IEEE manual star or discard affiliation footnotes.
+const articleTarget=new Map([['sample.tex',encode(latex`\documentclass{article}\begin{document}\title{Sample}\author{Sample}\maketitle\bibliographystyle{plain}\end{document}`)]]);
+const articleCorrespondence=convert(correspondenceSource,articleTarget,'paper.tex','sample.tex',{mode:'final'});
+assert(articleCorrespondence.preview.includes(latex`B. Researcher\thanks{Corresponding author}`));
+assert(!articleCorrespondence.preview.includes('$^*$'));
+assert(articleCorrespondence.preview.includes(latex`\thanks{A. Researcher is with Example University (e-mail: a@example.org).}`));
+assert(articleCorrespondence.preview.includes(latex`\thanks{B. Researcher is with Example Institute (e-mail: b@example.org).}`));
+assert.equal((articleCorrespondence.preview.match(/\\thanks\{/g)||[]).length,3);
+assert(articleCorrespondence.preview.includes('}%\n}')); // preserve line break after trailing TeX comment
+assert(convert(source,target,'paper.tex','example.tex').preview.includes(latex`\maketitle`+'\n'+latex`\suppressfloats[t]`));
+assert(!articleCorrespondence.preview.includes(latex`\suppressfloats[t]`));
 // Unknown and substantive notes remain untouched.
 const otherNotes=new Map(source);
 otherNotes.set('paper.tex',encode(decode(source.get('paper.tex')).replace(latex`\author{A. Researcher\thanks{Example University}}`,()=>latex`\author{A. Researcher\thanks{Equal contribution}, B. Researcher\thanks{Funding from Example Foundation}}`)));
