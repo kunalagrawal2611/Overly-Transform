@@ -2,6 +2,12 @@
 
 A browser-based utility for converting research manuscripts between LaTeX venue templates while preserving scientific content. The converter takes a source project ZIP and a target template ZIP and produces a separate LaTeX project ready to inspect and compile.
 
+## v2.1.1 changes
+
+- ICLR conversion keeps the title page free of top-positioned floats before the title, without changing float content or later placement specifiers.
+- Standard article conversion removes a recognized redundant IEEE corresponding-author asterisk while retaining affiliation notes and TeX comment line breaks.
+- A fictional manuscript was converted into ICLR 2027, Springer Nature December 2024, standard article, and an unfamiliar synthetic class in named and anonymous modes: all eight ZIPs imported and compiled on Overleaf with no compilation errors. Springer produced nonfatal font-substitution warnings. This is a tested fixture, not a guarantee for every manuscript or template.
+
 ## Getting started
 
 1. Export your source paper as a ZIP with its `.tex`, bibliography, figures and dependencies.
