@@ -2,6 +2,12 @@
 
 A browser-based utility for converting research manuscripts between LaTeX venue templates while preserving scientific content. The converter takes a source project ZIP and a target template ZIP and produces a separate LaTeX project ready to inspect and compile.
 
+## v2.2.0 changes
+
+This release adds template-native draft generation tested with the actual CVPR 2027, ICML 2027, ACM acmart 2.19 (proceedings), Springer LNCS 2.25 and Elsevier elsarticle 3.4c (numerical, author-year and numbered-name bibliography examples) templates. Twenty-two fictional source-to-template layouts and both ICML-to-LNCS round-trips compiled on Overleaf with zero LaTeX errors after fixes. Ten selected cross-template round-trip layouts compiled (eight locally, two on Overleaf). These tests are not a universal compatibility guarantee.
+
+The new adapters remain explicitly experimental. Named ACM output uses an incomplete `nonacm` draft with placeholders for missing author and rights information. Elsevier named output retains the uploaded preprint layout; it is not a typeset publisher final. LNCS uses generic anonymous front matter when no native review mode is present. The latest LNCS round-trip fix uses the template’s native theorem/proof machinery and newtxmath AMS symbols instead of conflicting source packages. Custom amsthm theorem declarations require manual migration; review mathematical glyphs and remaining nonfatal compiler warnings. Some source formats and rich metadata require manual verification. Follow the supplied venue's specific instructions before submitting.
+
 ## v2.1.1 changes
 
 - ICLR conversion keeps the title page free of top-positioned floats before the title, without changing float content or later placement specifiers.
@@ -43,7 +49,7 @@ The `docs/` directory contains the complete static site, including a `.nojekyll`
 
 The converter inspects the selected template's actual class, packages, title and author commands, abstract form, keyword declarations, bibliography style and column indicators. It retains the supplied class/style files instead of recreating them. Unique nested bibliography styles are relocated when needed by the class; legacy encoding is normalized only in recognized full-line comments, and non-UTF-8 active code is not silently reinterpreted. Established adapters remain the default for known layouts. Experimental conversion is explicitly opt-in and is always marked for review.
 
-Springer Nature December 2024 (sn-jnl v3.1 example package, Math and Physical Sciences numbered references) has been tested against the actual journal template, including class-managed bibliography, legacy comment encoding, structured authors, named affiliation groups and URL-safe references. Springer LNCS, Elsevier and other mappings still use synthetic fixtures. Other journal-specific class versions, citation styles and policies need verification. Generic conversion uses literal front matter, and does not execute macros or guess unprovided affiliations. For Springer Nature, explicitly named IEEE affiliation-note groups may be mapped using unique name/initial matches; ordered email lists are associated by position and flagged for verification. Names without explicit given-name/surname tags are split heuristically and must be checked. Unmapped affiliation/contact details are kept as separate text for named drafts, and the original metadata declarations are retained in named-only comments. Unknown preamble definitions may require manual migration. The generated output is a draft, not a guarantee that arbitrary TeX will compile. BibLaTeX/Biber workflows remain unsupported.
+Springer Nature December 2024 (sn-jnl v3.1 example package, Math and Physical Sciences numbered references) has been tested against the actual journal template, including class-managed bibliography, legacy comment encoding, structured authors, named affiliation groups and URL-safe references. Springer LNCS 2.25, Elsevier elsarticle 3.4c, CVPR 2027, ICML 2027 and ACM acmart 2.19 have also been exercised using their actual uploaded templates and synthetic manuscripts in both named and anonymous modes. Other journal-specific class versions, citation styles and policies need verification. Generic conversion uses literal front matter, and does not execute macros or guess unprovided affiliations. For Springer Nature, explicitly named IEEE affiliation-note groups may be mapped using unique name/initial matches; ordered email lists are associated by position and flagged for verification. Names without explicit given-name/surname tags are split heuristically and must be checked. Unmapped affiliation/contact details are kept as separate text for named drafts, and the original metadata declarations are retained in named-only comments. Unknown preamble definitions may require manual migration. The generated output is a draft, not a guarantee that arbitrary TeX will compile. BibLaTeX/Biber workflows remain unsupported.
 
 ### Table layout review
 
@@ -96,7 +102,7 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 
 ## Roadmap
 
-- More template families, including ACM, Springer LNCS, Elsevier and CVPR.
+- Expand the experimental ACM, Springer LNCS, Elsevier, CVPR and ICML mappings to additional versions, template variants and sources.
 - More robust LaTeX parsing and package compatibility detection.
 - Compilation diagnostics and rendered layout checks.
 - Page-limit-aware reflow.

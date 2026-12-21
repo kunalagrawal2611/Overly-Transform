@@ -371,3 +371,248 @@ assert(sa.report.checks.every(c=>c.ok));
 assert.throws(()=>decode(Uint8Array.from([...encode('% comment\r'),...encode('active '),0x93])),/Non-UTF-8/);
 assert.throws(()=>decode(Uint8Array.from([...encode('\\begin{verbatim}\n% '),0x93,...encode('\n\\end{verbatim}')])),/Non-UTF-8/);
 console.log('PASS official-style encoding, nested bibliography styles, URL-safe bibliography, structured authors, corresponding affiliation and anonymous mode.');
+
+// Synthetic CVPR-shaped fixture. Official style files are not redistributed.
+const cvprExample=new Map([['main.tex',encode(latex`\documentclass[10pt,twocolumn,letterpaper]{article}
+% \usepackage{cvpr}
+\usepackage[review]{cvpr}
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[colorlinks,allcolors=cvprblue]{hyperref}
+\def\confName{CVPR}
+\def\confYear{2027}
+\title{Template-only heading}
+\author{Template Author}
+\begin{document}
+\maketitle
+\begin{abstract}Template abstract\end{abstract}
+\bibliographystyle{ieeenat_fullname}
+\bibliography{sample}
+\end{document}`)],['cvpr.sty',encode('synthetic style')],['ieeenat_fullname.bst',encode('synthetic bibliography style')]]);
+const cvprProfile=projectInfo(cvprExample).candidates[0].profile;
+assert.equal(cvprProfile.tier,'experimental');
+assert.equal(cvprProfile.citations,'natbib');
+for(const mode of ['anonymous','final']){
+ const draft=convert(grouped,cvprExample,'paper.tex','main.tex',{mode,experimental:true});
+ assert(draft.preview.includes(latex`\def\confName{CVPR}`));
+ assert(draft.preview.includes(latex`\def\confYear{2027}`));
+ assert(draft.preview.indexOf(latex`\definecolor{cvprblue}`)<draft.preview.indexOf(latex`\usepackage[colorlinks,allcolors=cvprblue]{hyperref}`));
+ assert(draft.preview.includes(latex`\bibliographystyle{ieeenat_fullname}`));
+ assert(draft.files.has('cvpr.sty'));
+ assert(draft.report.checks.every(c=>c.ok));
+ if(mode==='anonymous'){
+  assert(draft.preview.includes(latex`\usepackage[review]{cvpr}`));
+  assert(!/Alice|Bob|Carol|University One|University Two|example\.edu/.test(draft.preview));
+ }else{
+  assert(draft.preview.includes(latex`\usepackage{cvpr}`));
+  assert(!draft.preview.includes(latex`\usepackage[review]{cvpr}`));
+  assert(draft.preview.includes(latex`Alice Researcher\\`+'\n'+latex`University One\\`+'\n'+latex`\texttt{alice\_r@example.edu}`));
+  assert(draft.preview.includes(latex`Carol Scientist\thanks{Corresponding author}\\`+'\n'+latex`University One`));
+ }
+}
+console.log('PASS CVPR template mode, literal conference definitions, link colour, associated authors and bibliography preservation.');
+
+// ICML-shaped sample fixture (no third-party style bundled).
+const icmlExample=new Map([['example.tex',encode(latex`\documentclass{article}
+\usepackage[preprint]{icml2027}
+\icmltitlerunning{Template example}
+\begin{document}
+\twocolumn[
+\icmltitle{Template-only title}
+\begin{icmlauthorlist}
+\icmlauthor{Template Person}{a}
+\end{icmlauthorlist}
+\icmlaffiliation{a}{Template Institute}
+\icmlcorrespondingauthor{Template Person}{template@example.com}
+\icmlkeywords{Example}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+\begin{abstract}Template abstract\end{abstract}
+\section*{AI Disclosure Statement}
+Authors are required to include an AI Disclosure Statement.
+\bibliographystyle{icml2027}
+\bibliography{sample}
+\end{document}`)],['icml2027.sty',encode('synthetic style')],['icml2027.bst',encode('synthetic bibliography style')]]);
+const icmlP=projectInfo(icmlExample).candidates[0].profile;
+assert.equal(icmlP.layout,'icml-twocolumn');
+assert.equal(icmlP.authorPattern,'icml');
+assert.equal(icmlP.citations,'natbib');
+assert.equal(inspectAIStatement(grouped,icmlExample,'paper.tex','example.tex').requirement,'required');
+const fictionalDisclosure=latex`\section*{AI Disclosure Statement}
+Fictional validation material only.`;
+let icmlNamed;
+for(const mode of ['anonymous','final']){
+ const draft=convert(grouped,icmlExample,'paper.tex','example.tex',{mode,experimental:true,aiStatement:{action:'include',text:fictionalDisclosure}});
+ assert(draft.report.checks.every(c=>c.ok));
+ assert(draft.preview.includes(latex`\twocolumn[`));
+ assert(draft.preview.includes(latex`\icmltitle{Example Research Paper}`));
+ assert(draft.preview.includes(latex`\printAffiliationsAndNotice{}`));
+ assert(draft.preview.includes(fictionalDisclosure));
+ assert(draft.preview.indexOf(fictionalDisclosure)<draft.preview.indexOf(latex`\bibliography{main}`));
+ assert(!draft.preview.includes('Template Person')&&!draft.preview.includes('Template Institute'));
+ assert(!draft.preview.includes(latex`\usepackage[preprint]{icml2027}`));
+ assert(draft.report.warnings.some(w=>w.includes('no Impact Statement')));
+ if(mode==='anonymous'){
+  assert(draft.preview.includes(latex`\usepackage{icml2027}`));
+  assert(!/Alice|Bob|Carol|University One|University Two|example\.edu/.test(draft.preview));
+ }else{
+  icmlNamed=draft;
+  assert(draft.preview.includes(latex`\usepackage[accepted]{icml2027}`));
+  assert(draft.preview.includes(latex`\icmlauthor{Alice Researcher}{1}`));
+  assert(draft.preview.includes(latex`\icmlauthor{Carol Scientist}{1}`));
+  assert(draft.preview.includes(latex`\icmlauthor{Bob Example}{2}`));
+  assert(draft.preview.includes(latex`\icmlcorrespondingauthor{Carol Scientist}{carol@example.edu}`));
+ }
+}
+const noCorr=convert(source,icmlExample,'paper.tex','example.tex',{experimental:true,mode:'final',aiStatement:{action:'omit'}});
+assert(noCorr.preview.includes('[Corresponding author not provided]'));
+assert(noCorr.report.warnings.some(w=>w.includes('corresponding author was not explicitly identified')));
+const roundTrip=convert(icmlNamed.files,cvprExample,'paper.tex','main.tex',{experimental:true,mode:'anonymous'});
+assert(roundTrip.report.checks.every(c=>c.ok));
+assert(!/Alice|Carol|Bob|University One|University Two|example\.edu|\\icmlauthor|\\icmlaffiliation|\\icmlcorrespondingauthor|\\icmltitlerunning|\\printAffiliationsAndNotice/.test(roundTrip.preview));
+const namedRoundtrip=convert(icmlNamed.files,cvprExample,'paper.tex','main.tex',{experimental:true,mode:'final'});
+assert(namedRoundtrip.report.checks.every(c=>c.ok)&&namedRoundtrip.preview.includes('Carol Scientist')&&namedRoundtrip.preview.includes('University One'));
+const complexIcml=new Map(icmlNamed.files);
+complexIcml.set('paper.tex',encode(decode(icmlNamed.files.get('paper.tex')).replace(latex`\vskip 0.3in`,()=>latex`\textbf{Custom title material}\vskip 0.3in`)));
+assert.throws(()=>convert(complexIcml,cvprExample,'paper.tex','main.tex',{experimental:true}),/extra material/);
+const includedIcml=new Map(icmlNamed.files);
+includedIcml.set('paper.tex',encode(decode(icmlNamed.files.get('paper.tex')).replace(latex`\end{document}`,()=>latex`\input{moreauthors}\end{document}`)));
+includedIcml.set('moreauthors.tex',encode(latex`\icmlauthor{Private Person}{hidden}`));
+assert.throws(()=>convert(includedIcml,cvprExample,'paper.tex','main.tex',{experimental:true}),/metadata in included file/);
+const lateIcml=new Map(icmlNamed.files);
+lateIcml.set('paper.tex',encode(decode(icmlNamed.files.get('paper.tex')).replace(latex`\end{document}`,()=>latex`\section{Extra}\icmlauthor{Private Person}{hidden}\end{document}`)));
+assert.throws(()=>convert(lateIcml,cvprExample,'paper.tex','main.tex',{experimental:true}),/metadata outside the supported header/);
+console.log('PASS ICML-style title block, review and accepted modes, author-affiliation mapping, approved disclosure, missing metadata and safe source roundtrip.');
+
+// ACM proceedings-shaped fixture; official style files remain external.
+const acmExample=new Map([['sigconf.tex',encode(latex`\documentclass[sigconf,authordraft]{acmart}
+\setcopyright{acmlicensed}
+\acmDOI{SAMPLE-DOI}
+\begin{document}
+\title{Template example}
+\author{Template Person}
+\affiliation{\institution{Template Institute}\city{Example City}\country{Example Country}}
+\begin{abstract}Template abstract\end{abstract}
+\keywords{Template keyword}
+\maketitle
+\section{Introduction}Template content.
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{sample}
+\end{document}`)],['acmart.cls',encode('synthetic class')],['ACM-Reference-Format.bst',encode('synthetic style')]]);
+for(const mode of ['anonymous','final']){
+ const draft=convert(grouped,acmExample,'paper.tex','sigconf.tex',{mode,experimental:true});
+ assert(draft.report.checks.every(c=>c.ok));
+ assert(draft.preview.includes(latex`\bibliographystyle{ACM-Reference-Format}`));
+ assert(!/Template Person|Template Institute|Template keyword|SAMPLE-DOI|authordraft|acmlicensed/.test(draft.preview));
+ assert(draft.report.warnings.some(w=>w.includes('rights/conference metadata')));
+ assert(draft.report.warnings.some(w=>w.includes('no CCS classification')));
+ if(mode==='anonymous'){
+  assert(draft.preview.includes(latex`\documentclass[manuscript,review,anonymous,nonacm]{acmart}`));
+  assert(!/Alice|Bob|Carol|University One|University Two|example\.edu/.test(draft.preview));
+  assert(!draft.report.templateProfile.twoColumn);
+ }else{
+  assert(draft.preview.includes(latex`\documentclass[sigconf,nonacm]{acmart}`));
+  assert(draft.preview.includes(latex`\author{Alice Researcher}`));
+  assert(draft.preview.includes(latex`\institution{University One}`));
+  assert(draft.preview.includes(latex`\institution{University Two}`));
+  assert(draft.preview.includes(latex`\country{[Country not provided]}`));
+  assert(draft.preview.includes(latex`\author{Carol Scientist}`+'\n'+latex`\correspondingauthor`));
+  assert(draft.preview.includes(latex`\email{carol@example.edu}`));
+ }
+}
+console.log('PASS ACM proceedings review and final formats, structured affiliations, correspondence, explicit incomplete metadata and sample rights exclusion.');
+
+// LNCS and elsarticle target-specific author metadata and native blind mode.
+for(const mode of ['anonymous','final']){
+ const draft=convert(grouped,lncs,'paper.tex','sample.tex',{experimental:true,mode});
+ assert(draft.report.checks.every(c=>c.ok));
+ assert(draft.preview.includes(latex`\bibliographystyle{splncs04}`));
+ if(mode==='anonymous'){
+  assert(draft.preview.includes(latex`\institute{Affiliations withheld for review}`));
+  assert(!/Alice|Bob|Carol|University One|University Two|example\.edu/.test(draft.preview));
+ }else{
+  assert(draft.preview.includes(latex`Alice Researcher\inst{1}`));
+  assert(draft.preview.includes(latex`Bob Example\inst{2}`));
+  assert(draft.preview.includes(latex`Carol Scientist\inst{1}\thanks{Corresponding author}`));
+  assert(draft.preview.includes(latex`\email{alice\_r@example.edu, carol@example.edu}`));
+  assert(draft.preview.includes(latex`\authorrunning{Alice Researcher et al.}`));
+ }
+}
+const elsNumNames=new Map(els);
+elsNumNames.set('sample.tex',encode(decode(els.get('sample.tex')).replace(latex`\bibliographystyle{elsarticle-num}`,()=>latex`%% \bibliographystyle{elsarticle-num-names}`)));
+elsNumNames.set('elsarticle-num-names.bst',encode('synthetic numbered names style'));
+elsNumNames.set('elsarticle.cls',encode(latex`\DeclareOption{review}{}\DeclareOption{doubleblind}{}`));
+for(const mode of ['anonymous','final']){
+ const draft=convert(grouped,elsNumNames,'paper.tex','sample.tex',{experimental:true,mode});
+ assert(draft.report.checks.every(c=>c.ok));
+ assert(draft.preview.includes(latex`\bibliographystyle{elsarticle-num-names}`));
+ assert(draft.report.templateProfile.bibliography==='elsarticle-num-names');
+ if(mode==='anonymous'){
+  assert(draft.preview.includes(latex`\documentclass[preprint,12pt,doubleblind,review]{elsarticle}`));
+  assert(!/Alice|Bob|Carol|University One|University Two|example\.edu/.test(draft.preview));
+ }else{
+  assert(draft.preview.includes(latex`\documentclass[preprint,12pt]{elsarticle}`));
+  assert(draft.preview.includes(latex`\author[1]{Alice Researcher}`+'\n'+latex`\ead{alice\_r@example.edu}`));
+  assert(draft.preview.includes(latex`\author[1]{Carol Scientist\corref{cor1}}`+'\n'+latex`\ead{carol@example.edu}`));
+  assert(draft.preview.includes(latex`\affiliation[1]{organization={University One}}`));
+  assert(draft.preview.includes(latex`\affiliation[2]{organization={University Two}}`));
+ }
+}
+const unlinkedEls=convert(keywordSource,elsNumNames,'paper.tex','sample.tex',{experimental:true,mode:'final'});
+assert(unlinkedEls.preview.includes('[Affiliation not provided]'));
+assert(unlinkedEls.report.warnings.some(w=>w.includes('affiliations were not supplied')));
+const oldEls=convert(grouped,els,'paper.tex','sample.tex',{experimental:true,mode:'anonymous'});
+assert(!oldEls.preview.includes('doubleblind'));
+assert(oldEls.preview.includes(latex`\usepackage{hyperref}`));
+assert(oldEls.preview.includes(latex`\hypersetup{pdfauthor={Anonymous authors}}`));
+const elsNamedNumeric=convert(grouped,els,'paper.tex','sample.tex',{experimental:true,mode:'final'});
+assert(elsNamedNumeric.preview.includes(latex`\hypersetup{pdfauthor={Alice Researcher, Bob Example, Carol Scientist}}`));
+assert(elsNamedNumeric.report.checks.every(c=>c.ok));
+
+console.log('PASS LNCS institute and running author mapping, Elsevier native blind mode, structured correspondence, missing metadata and numbered-name bibliography selection.');
+
+// Cross-template source metadata and old class-specific setup must not leak.
+const generatedCVPR=convert(grouped,cvprExample,'paper.tex','main.tex',{experimental:true,mode:'final'});
+const cvprIntoICML=convert(generatedCVPR.files,icmlExample,'paper.tex','example.tex',{experimental:true,mode:'final'});
+assert(cvprIntoICML.preview.includes(latex`\icmlcorrespondingauthor{Carol Scientist}{carol@example.edu}`));
+assert(!cvprIntoICML.preview.includes('[Affiliation not provided]'));
+const generatedACM=convert(grouped,acmExample,'paper.tex','sigconf.tex',{experimental:true,mode:'final'});
+const acmIntoCVPR=convert(generatedACM.files,cvprExample,'paper.tex','main.tex',{experimental:true,mode:'final'});
+assert(!acmIntoCVPR.preview.includes(latex`\setcopyright{none}`)&&!acmIntoCVPR.preview.includes(latex`\settopmatter{printacmref=false}`));
+assert(acmIntoCVPR.preview.includes(latex`Carol Scientist\thanks{Corresponding author}`));
+assert(acmIntoCVPR.preview.includes(latex`\texttt{carol@example.edu}`));
+const lncsWithDistinctEmails=convert(grouped,lncs,'paper.tex','sample.tex',{experimental:true,mode:'final'});
+const lncsIntoElsevier=convert(lncsWithDistinctEmails.files,els,'paper.tex','sample.tex',{experimental:true,mode:'final'});
+assert(lncsIntoElsevier.preview.includes(latex`\ead{bob@example.edu}`));
+assert(!lncsIntoElsevier.preview.includes(latex`organization={University Two\\\email`));
+for(const x of [cvprIntoICML,acmIntoCVPR,lncsIntoElsevier])assert(x.report.checks.every(c=>c.ok));
+console.log('PASS cross-template source author blocks, institute contact preservation, and ACM setup removal.');
+
+const wideFromSingle=new Map(elsNamedNumeric.files);
+wideFromSingle.set('paper.tex',encode(decode(wideFromSingle.get('paper.tex')).replace(latex`\includegraphics{data/figure.png}`,()=>latex`\includegraphics[width=0.8\textwidth]{data/figure.png}`)));
+const wideIntoACM=convert(wideFromSingle,acmExample,'paper.tex','sigconf.tex',{experimental:true,mode:'final'});
+assert(wideIntoACM.preview.includes(latex`\begin{figure*}`));
+assert(wideIntoACM.preview.includes(latex`\includegraphics[width=0.8\textwidth]{data/figure.png}`));
+assert(wideIntoACM.report.checks.every(c=>c.ok));
+console.log('PASS single-to-two-column full-text-width figure promotion.');
+
+// A real ICML -> current LNCS roundtrip uncovered class/font package clashes.
+const mathLNCS=new Map(lncs);
+mathLNCS.set('sample.tex',encode(decode(lncs.get('sample.tex')).replace(latex`\usepackage{graphicx}`,()=>latex`\usepackage{graphicx}
+\usepackage[varvw]{newtxmath}`)));
+const icmlWithMath=new Map(icmlExample);
+icmlWithMath.set('example.tex',encode(decode(icmlExample.get('example.tex')).replace(latex`\usepackage[preprint]{icml2027}`,()=>latex`\usepackage[preprint]{icml2027}
+\usepackage{amsmath,amssymb,amsthm,subcaption}`)));
+const generatedMathICML=convert(grouped,icmlWithMath,'paper.tex','example.tex',{experimental:true,mode:'final'});
+for(const mode of ['anonymous','final']){
+ const mapped=convert(generatedMathICML.files,mathLNCS,'paper.tex','sample.tex',{experimental:true,mode});
+ assert(mapped.preview.includes(latex`\usepackage[varvw]{newtxmath}`));
+ assert(!/\\usepackage(?:\[[^\]]*\])?\{[^}]*(?:amssymb|amsthm|subcaption)/.test(mapped.preview));
+ assert(mapped.report.checks.every(c=>c.ok));
+}
+const customTheorem=new Map(generatedMathICML.files);
+customTheorem.set('paper.tex',encode(decode(customTheorem.get('paper.tex')).replace(latex`\begin{document}`,()=>latex`\theoremstyle{definition}
+\newtheorem{customtheorem}{Custom Theorem}
+\begin{document}`)));
+assert.throws(()=>convert(customTheorem,mathLNCS,'paper.tex','sample.tex',{experimental:true,mode:'final'}),/native theorem\/proof definitions/);
+console.log('PASS LNCS native theorem and AMS font compatibility; custom theorem declarations require manual mapping.');
