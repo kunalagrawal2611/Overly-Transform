@@ -36,3 +36,31 @@
 
 .demo-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px 16px}.demo-actions .textbtn{white-space:normal}
 @media(max-width:600px){.demo-actions{justify-content:flex-start}}
+
+.compile-panel{margin-top:20px;border:1px solid var(--line);border-radius:10px;padding:18px}
+.compile-panel p{font-size:.88rem;line-height:1.5;margin:7px 0}
+.diagnostic-head,.log-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.diagnostic-head>span{color:var(--green);font-size:.87rem;font-weight:650;overflow-wrap:anywhere}
+.diagnostic-head>.needs-review{color:#884611}
+.log-actions{justify-content:flex-start;margin:14px 0 8px;color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.log-picker{cursor:pointer;position:relative;overflow:hidden}
+.log-picker:focus-within,#logText:focus-visible{outline:3px solid #61ae9b;outline-offset:3px}
+#logInput{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#logText{display:block;width:100%;min-height:88px;resize:vertical;border:1px solid #bdccce;border-radius:8px;margin:9px 0 12px;padding:10px 12px;font:13px/1.5 ui-monospace,monospace;color:var(--ink)}
+#logFileName{min-width:0}
+.diagnostic-list{list-style:none;padding:0;margin:0;max-height:340px;overflow:auto;display:grid;gap:8px}
+.diagnostic-list:not(:empty){margin-top:12px}
+.diagnostic-list li{padding:10px 12px;overflow-wrap:anywhere;font-size:.86rem;border-left:3px solid #dbad6d;background:var(--amber-bg);color:#674615}
+.diagnostic-list .issue-error{background:#fff3ef;border-color:#bd644f;color:#832f26}
+.diagnostic-list p{margin:4px 0 0;color:var(--ink);font-size:.84rem}
+@media(max-width:600px){.compile-panel{padding:12px}.status-tag{white-space:normal}}
+
+@media(max-width:480px){
+ .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:6px;padding:0}
+ .step{flex-direction:column;text-align:center;white-space:normal;line-height:1.35}
+ .step-line{display:none}
+ .preview-head{flex-wrap:wrap}
+ .download-actions{grid-template-columns:1fr}
+ .check-panel{overflow-x:auto}
+ .footer span{white-space:normal}
+}

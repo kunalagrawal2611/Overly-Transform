@@ -1,6 +1,8 @@
-import {readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.2.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.2.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.3.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.3.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.3.0';
 const $=id=>document.getElementById(id);
+let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
 const fmt=n=>n>=1024*1024?(n/1024/1024).toFixed(1)+' MB':n>=1024?(n/1024).toFixed(1)+' KB':n+' B';
 function show(id,on=true){$(id).classList.toggle('hidden',!on)}
@@ -15,6 +17,7 @@ function updateDetected(kind){
  el.textContent=(established?'Detected adapter: ':'Detected · experimental: ')+(meta.style||meta.className)+(meta.title?' · '+meta.title:'');
 }
 function invalidate(){
+ clearLog();
  state.result=null;show('results',false);error('conversionError','');
 }
 function aiChoice(){
@@ -122,6 +125,7 @@ async function load(kind,file){
  if(!file)return;
  state.busy=true;refresh();text(kind+'DropLabel','Reading ZIP…');
  try{
+  if(file.size>MAX_TOTAL)throw Error('ZIP exceeds the 180 MiB input limit.');
   const b=new Uint8Array(await file.arrayBuffer()),files=await readZip(b),inspection=projectInfo(files);
   if(!inspection.candidates.length)throw Error('No .tex file contains a document class and document environment. Export the complete project or template ZIP.');
   state[kind]={name:file.name||'Sample.zip',bytes:b.length,files,inspection};
@@ -222,12 +226,19 @@ This section is required for this synthetic demonstration. Authors should descri
 }
 $('demoTop').addEventListener('click',()=>demo());$('demoButton').addEventListener('click',()=>demo());$('demoUniversal').addEventListener('click',()=>demo(true));
 function list(id,items){const el=$(id);el.replaceChildren();for(const item of items){const li=document.createElement('li');li.textContent=item;el.append(li)}}
+function updateBadge(r){
+ const needsReview=!!(r.log?.errors||r.log?.warnings)||r.diagnostics.length>0||r.conversionMode==='experimental'||r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains|^Kept \d+ complex or nonstandard/.test(w));
+ text('resultBadge',r.log?.errors?'Compiler log · errors detected':r.conversionMode==='experimental'?'Experimental draft · review required':needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
+}
 function renderResult(){
  const {report:r,preview}=state.result;
  text('resultTitle',r.title);text('resultSource',r.source.family);text('resultTarget',r.target.family);text('resultSourceClass',r.source.style||r.source.className);text('resultTargetClass',r.target.style||r.target.className);
  text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt(state.result.archive.size)+' ZIP · verified');
- const needsReview=r.conversionMode==='experimental'||r.checks.some(x=>!x.ok)||r.warnings.some(w=>/^Unresolved|^Possible undefined|^Duplicate labels|^The original manuscript|^Overleaf upload|^The target template requires an AI-use statement|^AI-use statement still contains|^Kept \d+ complex or nonstandard/.test(w));
- text('resultBadge',r.conversionMode==='experimental'?'Experimental draft · review required':needsReview?'Draft generated · issues to review':'Draft generated · checks preserved');$('resultBadge').classList.toggle('review',needsReview);
+ clearLog();
+ $('logPanel').open=false;
+ text('preflightStatus',r.diagnostics.length?r.diagnostics.length+' static finding'+(r.diagnostics.length===1?'':'s'):'No preflight findings');
+ $('preflightStatus').classList.toggle('needs-review',!!r.diagnostics.length);
+ renderFindings('staticIssues',r.diagnostics);
  const body=$('checks');body.replaceChildren();
  for(const check of r.checks){
   const tr=document.createElement('tr');for(const value of [check.name,check.before,check.after]){const td=document.createElement('td');td.textContent=value;tr.append(td)}
@@ -246,7 +257,7 @@ $('tabOriginal').addEventListener('click',()=>selectTab('original'));
 $('convert').addEventListener('click',async()=>{
  if(!state.source||!state.target||state.busy||!aiReady()||state.plan?.experimental&&!$('experimental').checked)return;
  const statementChoice=aiChoice();
- error('conversionError','');state.busy=true;refresh();$('convert').classList.add('busy');text('convert','Converting…');
+ invalidate();state.busy=true;refresh();$('convert').classList.add('busy');text('convert','Converting…');
  // Yield before scanning so the progress state paints.
  await new Promise(r=>setTimeout(r,30));
  try{
@@ -265,3 +276,81 @@ function download(blob,name){
 $('downloadZip').addEventListener('click',()=>{if(!state.result)return;try{download(state.result.archive,'converted-'+state.result.report.target.family.toLowerCase()+'-'+state.result.report.mode+'.zip')}catch(e){error('conversionError',e.message);$('conversionError').scrollIntoView();}});
 $('downloadReport').addEventListener('click',()=>{if(state.result)download(new Blob([reportMarkdown(state.result.report)],{type:'text/markdown'}),'conversion-report.md')});
 refresh();
+
+function renderFindings(id,issues,omitted=0){
+ const container=$(id);
+ container.replaceChildren();
+ for(const issue of issues.slice(0,100)){
+  const item=document.createElement('li'),name=document.createElement('strong'),hint=document.createElement('p');
+  item.className='issue-'+issue.severity;
+  name.textContent=(issue.severity==='error'?'Error · ':'Warning · ')+describe(issue);
+  hint.textContent=issue.hint;
+  item.append(name,hint);
+  container.append(item);
+ }
+ const remaining=omitted+Math.max(0,issues.length-100);
+ if(remaining){
+  const item=document.createElement('li');
+  item.textContent=remaining+' additional findings omitted from this view.';
+  container.append(item);
+ }
+}
+
+function resetAnalysis(){
+ logRevision++;
+ if(state.result){delete state.result.report.log;updateBadge(state.result.report);}
+ $('logIssues').replaceChildren();
+ text('logStatus','');
+ $('logStatus').classList.remove('needs-review');
+ show('logCaution',false);
+ $('analyzeLog').disabled=!$('logText').value.trim();
+ show('clearLog',!!$('logText').value);
+}
+function clearLog(){
+ $('logText').value='';
+ $('logInput').value='';
+ text('logFileName','Up to 4 MiB');
+ resetAnalysis();
+}
+function logError(message){
+ text('logStatus',message);
+ $('logStatus').classList.add('needs-review');
+ show('clearLog');
+}
+function analyzeCurrentLog(){
+ if(!state.result)return;
+ resetAnalysis();
+ try{
+  const log=analyzeLog($('logText').value);
+  if(!log.recognized){logError(logSummary(log));return;}
+  state.result.report.log=log;
+  updateBadge(state.result.report);
+  text('logStatus',logSummary(log));
+  $('logStatus').classList.toggle('needs-review',!!(log.errors||log.warnings));
+  renderFindings('logIssues',log.issues,log.omitted);
+  show('logCaution');
+ }catch(e){logError(e.message);}
+}
+$('logText').addEventListener('input',()=>{
+ resetAnalysis();
+ $('logInput').value='';
+ text('logFileName','Up to 4 MiB');
+});
+$('clearLog').addEventListener('click',clearLog);
+$('analyzeLog').addEventListener('click',analyzeCurrentLog);
+$('logInput').addEventListener('change',async e=>{
+ const file=e.target.files[0];
+ if(!file||!state.result)return;
+ clearLog();
+ const revision=logRevision;
+ text('logFileName',file.name);
+ show('clearLog');
+ if(file.size>LOG_LIMIT)return logError('Choose a log up to 4 MiB.');
+ try{
+  const raw=await file.text();
+  if(revision!==logRevision)return;
+  if(!raw.trim()||raw.includes('\0'))return logError('Choose a nonempty plain-text log.');
+  $('logText').value=raw;
+  analyzeCurrentLog();
+ }catch{if(revision===logRevision)logError('Unable to read this log. Try pasting its text.');}
+});

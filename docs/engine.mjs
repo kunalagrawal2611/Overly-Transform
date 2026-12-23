@@ -1,4 +1,5 @@
-import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.2.0';
+import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.3.0';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.3.0';
 
 const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
@@ -173,33 +174,45 @@ function resolve(files,request,from,main,extensions=[],graphics=[]){
  for(const base of [...new Set(bases)])for(const p of candidates){const k=pathResolve(base,p);if(k!==null&&files.has(k))return k;}
  return null;
 }
-function inventory(files,main){
- const visited=new Set(),active=new Set(),needed=new Set(),warnings=[],missing=[],figures=[],labels={},refs={},citations={},headings=[],equations=[],tabularCells=[],envs={};
+// Offsets from cmds and matchAll arrive in increasing order for each file.
+function locations(file,raw){
+ let at=0,line=1;
+ return pos=>{
+  while(at<pos)if(raw[at++]==='\n')line++;
+  return {file,line};
+ };
+}
+function inventory(files,main,diagnostics=null){
+ const visited=new Set(),active=new Set(),needed=new Set(),warnings=[],missing=[],figures=[],labels=Object.create(null),refs=Object.create(null),citations=Object.create(null),headings=[],equations=[],tabularCells=[],envs={};
  let graphicDirs=[];
  const inc=(m,k)=>{m[k]=(m[k]||0)+1;};
- function visit(path){
-  if(active.has(path)){warnings.push('Input cycle: '+path);return;}
+ function visit(path,from){
+  if(active.has(path)){diagnostics?.cycle(path,from);warnings.push('Input cycle: '+path);return;}
   if(visited.has(path))return;visited.add(path);needed.add(path);active.add(path);
   const raw=decode(files.get(path)),cs=cmds(raw,{href:2,import:2,subimport:2,inputminted:2});
+  const locate=locations(path,raw);
   for(const c of cs){
+   const at=diagnostics&&locate(c.start);
+   diagnostics?.command(c,at);
+   const missingFile=message=>{missing.push(message);diagnostics?.missing(message.slice(path.length+2),at);};
    const a=c.args[0]?.trim();
    if(!a)continue;
    if(c.name==='graphicspath'){graphicDirs.push(...[...a.matchAll(/\{([^{}]+)\}/g)].map(m=>m[1]));}
    else if(['input','include','subfile'].includes(c.name)){
-    const k=resolve(files,a,path,main,['.tex','.ltx']);if(k&&/\.(?:tex|ltx)$/i.test(k))visit(k);else if(k)needed.add(k);else missing.push(path+': '+c.name+'{'+a+'}');
+    const k=resolve(files,a,path,main,['.tex','.ltx']);if(k&&/\.(?:tex|ltx)$/i.test(k))visit(k,at);else if(k)needed.add(k);else missingFile(path+': '+c.name+'{'+a+'}');
    }else if(c.name==='includegraphics'){
-    const k=resolve(files,a,path,main,FIG_EXT,graphicDirs);if(k){needed.add(k);figures.push(k);}else missing.push(path+': graphic '+a);
+    const k=resolve(files,a,path,main,FIG_EXT,graphicDirs);if(k){needed.add(k);figures.push(k);}else missingFile(path+': graphic '+a);
    }else if(['bibliography','addbibresource'].includes(c.name)){
-    for(const item of a.split(',')){const k=resolve(files,item,path,main,['.bib']);if(k)needed.add(k);else missing.push(path+': bibliography '+item);}
+    for(const item of a.split(',')){const k=resolve(files,item,path,main,['.bib']);if(k)needed.add(k);else missingFile(path+': bibliography '+item);}
    }else if(['lstinputlisting','verbatiminput','inputminted'].includes(c.name)){
-    const target=c.name==='inputminted'?c.args[1]:a,k=resolve(files,target||'',path,main);if(k)needed.add(k);else missing.push(path+': file '+target);
+    const target=c.name==='inputminted'?c.args[1]:a,k=resolve(files,target||'',path,main);if(k)needed.add(k);else missingFile(path+': file '+target);
    }else if(['usepackage','RequirePackage','documentclass','LoadClass','bibliographystyle'].includes(c.name)){
     const ext=['documentclass','LoadClass'].includes(c.name)?'.cls':c.name==='bibliographystyle'?'.bst':'.sty';
     for(const p of a.split(',')){const k=resolve(files,p,path,main,[ext]);if(k){needed.add(k);if(/\.(?:cls|sty)$/i.test(k))visitSupport(k);}}
    }else if(['import','subimport','subfileinclude','input@path','includeonly','externaldocument'].includes(c.name))warnings.push('Review package-specific dependency \\'+c.name+' in '+path);
    else if(c.name==='label')inc(labels,a);
-   else if(REF.test(c.name))a.split(',').forEach(k=>inc(refs,k.trim()));
-   else if(CITE.test(c.name)&&!EXCLUDED_CITE.has(c.name))a.split(',').forEach(k=>inc(citations,k.trim()));
+   else if(REF.test(c.name))a.split(',').forEach(k=>{inc(refs,k.trim());diagnostics?.use('label',k.trim(),at);});
+   else if(CITE.test(c.name)&&!EXCLUDED_CITE.has(c.name))a.split(',').forEach(k=>{inc(citations,k.trim());diagnostics?.use('citation',k.trim(),at);});
    else if(['section','subsection','subsubsection','paragraph','chapter'].includes(c.name))headings.push(compact(a));
    else if(c.name==='begin')inc(envs,a.replace(/\*$/,''));
   }
@@ -233,7 +246,7 @@ function inventory(files,main){
  visit(main);
  const bibkeys=new Set();
  for(const k of needed)if(/\.bib$/i.test(k)){
-  const raw=decode(files.get(k));for(const m of raw.matchAll(/@([A-Za-z]+)\s*[({]\s*([^,\s{}()]+)\s*,/g))if(!['string','comment','preamble'].includes(m[1].toLowerCase()))bibkeys.add(m[2]);
+  const raw=decode(files.get(k)),locate=locations(k,raw);for(const m of raw.matchAll(/@([A-Za-z]+)\s*[({]\s*([^,\s{}()]+)\s*,/g))if(!['string','comment','preamble'].includes(m[1].toLowerCase())){bibkeys.add(m[2]);diagnostics?.bib(m[2],locate(m.index));}
  }
  // Inline bibliography entries are also supported.
  for(const k of visited)for(const c of find(decode(files.get(k)),'bibitem'))if(c.args[0])bibkeys.add(c.args[0].trim());
@@ -251,6 +264,16 @@ function stripPreamble(pre,source,sourceMain,targetPkgNames,targetFamily,notes,o
    const names=(c.args[0]||'').split(',').map(n=>n.trim()).filter(Boolean);
    const kept=names.filter(n=>!packageNames.has(n)&&!VENUE_STYLE.test(n)&&!unused.has(n)&&!(sourceFamily==='Springer LNCS'&&targetFamily!=='Springer LNCS'&&['newtxtext','newtxmath'].includes(n))&&!(FORMATTING.has(n))&&!((['ICLR','NeurIPS','CVPR','Elsevier','Springer Nature','ACM'].includes(targetFamily)||/^ICML\d{4}$/.test(targetFamily)||opts.universal&&opts.targetProfile.citations==='standard')&&n==='natbib'));
    for(const n of kept)packageNames.add(n);
+   // acmart selects its math fonts at compile time. On installations
+   // without newtxmath the same source still needs the AMS fallback.
+   if(targetFamily==='ACM'&&kept.includes('amssymb')){
+    const use='\\usepackage'+c.opts.map(o=>'['+o+']').join('');
+    const others=kept.filter(n=>n!=='amssymb');
+    list.push({...c,value:[others.length?use+'{'+others.join(',')+'}':'',
+     '\\IfPackageLoadedTF{newtxmath}{}{'+use+'{amssymb}}'].filter(Boolean).join('\n')});
+    notes.push('Retained amssymb as a fallback when acmart does not load newtxmath, avoiding duplicate AMS symbols.');
+    continue;
+   }
    if(kept.length<names.length){const removed=names.filter(n=>!kept.includes(n));notes.push('Removed or replaced source formatting package(s): '+removed.join(', ')+'.');list.push({...c,value:kept.length?'\\usepackage'+c.opts.map(o=>'['+o+']').join('')+'{'+kept.join(',')+'}':''});}
   }
   if(c.name==='hyphenation'&&targetFamily!=='IEEE'&&find(pre,'documentclass')[0]?.args[0]==='IEEEtran'&&compact(c.args[0]||'')==='op-tical net-works semi-conduc-tor IEEE-Xplore'){
@@ -272,6 +295,18 @@ function targetSetup(target,main,ti,opts,notes){
  const icml=opts.targetProfile.layout==='icml-twocolumn';
  const acm=ti.family==='ACM';
  const els=ti.family==='Elsevier';
+ // Some CVPR kits defer cleveref until the end of the preamble. If a
+ // source loads it earlier, pass the same required option before either load.
+ if(cvpr&&find(opts.sourcePre,'usepackage').some(c=>c.args[0]?.split(',').some(x=>x.trim()==='cleveref'))){
+  const styleFiles=[...target.keys()].filter(k=>basename(k)==='cvpr.sty');
+  if(styleFiles.length===1){
+   const styleText=scanMask(decode(target.get(styleFiles[0])));
+   if(/\\AtEndPreamble\s*\{\s*\\usepackage\s*\[\s*capitalize\s*\]\s*\{cleveref\}/.test(styleText)){
+    lines.push('\\PassOptionsToPackage{capitalize}{cleveref}');
+    notes.push('Matched the uploaded CVPR style’s deferred cleveref capitalization option to avoid a package clash.');
+   }
+  }
+ }
  const cvprDefinitions=cvpr?[...scanMask(ti.pre).matchAll(/\\def\s*\\(confName|confYear)\s*\{([A-Za-z0-9][A-Za-z0-9 -]{0,24})\}/g)].map(m=>m[0]):[];
  const cvprColors=cvpr?[...scanMask(ti.pre).matchAll(/\\definecolor\s*\{cvprblue\}\s*\{rgb\}\s*\{[\d.,\s]+\}/g)].map(m=>m[0]):[];
  let packages=find(ti.pre,'usepackage');
@@ -395,23 +430,61 @@ export function validateAIStatement(text){
 function transformedBody(text,family,opts,notes,removedLinks,main=false){
  const commands=cmds(text,{markboth:2,IEEEPARstart:2,href:2});
  const edits=[];let keywords='';
- // Full-text-width graphics from a one-column source would overflow a
- // single column in a two-column target. Use native spanning floats,
- // preserving the original graphics, dimensions, captions and labels.
- if(opts.universal&&!opts.sourceProfile?.twoColumn&&opts.targetProfile.twoColumn){
-  for(const begin of commands.filter(c=>c.name==='begin'&&c.args[0]==='figure')){
-   const end=commands.find(c=>c.start>begin.end&&c.name==='end'&&c.args[0]==='figure');
-   if(!end)continue;
-   const content=text.slice(begin.end,end.start);
-   if(/\\begin\s*\{figure\*?\}/.test(scanMask(content)))continue;
-   const wide=find(content,'includegraphics').some(c=>c.opts.some(o=>{
-    const m=o.match(/(?:^|,)\s*width\s*=\s*(?:(\d*(?:\.\d+)?))?\s*\\textwidth\s*(?:,|$)/);
-    return !!m&&(!m[1]||Number(m[1])>0.5);
-   }));
-   if(wide){
-    for(const c of [begin,end])edits.push({...c,value:c.raw.replace('{figure}','{figure*}')});
-    notes.push('Promoted a full-text-width source graphic to a native two-column figure; image data and dimensions are unchanged.');
+ if(opts.prefixedSections?.size){
+  const mask=scanMask(text);
+  for(const c of commands){
+   if(c.name!=='ref'||!opts.prefixedSections.has(c.args[0]))continue;
+   const prefix=mask.slice(Math.max(0,c.start-24),c.start).match(/(?<![A-Za-z\\])Appendix(?:~|[ \t]+)$/);
+   if(opts.restoreAppendixPrefix){
+    // elsarticle prints a prefix in the reference itself. ACM prints only
+    // the letter. Avoid repeating an explicit prefix already in the prose.
+    const before=text.slice(Math.max(0,c.start-80),c.start);
+    if(!/(?:appendi(?:x|ces)|\\appendixname|app\.)(?:[~\s]|\{\})*$/i.test(before)){
+     edits.push({start:c.start,end:c.start,value:'Appendix~'});
+     notes.push('Restored the elsarticle appendix prefix for ACM reference '+c.args[0]+'.');
+    }
+   }else if(prefix&&text.endsWith(prefix[0],c.start)){
+    edits.push({start:c.start-prefix[0].length,end:c.start,value:''});
+    notes.push('Used the appendix prefix supplied by elsarticle for '+c.args[0]+'.');
    }
+  }
+ }
+ // ICML 2027 uses 10 pt Courier in a 3.25 inch column. A 40–43
+ // character line fits in the template's small size. Leave code intact.
+ if(family==='ICML2027'&&opts.targetProfile.twoColumn&&text.includes('\\begin{verbatim}')){
+  const visible=commentMask(text);
+  for(const block of visible.matchAll(/\\begin\{(verbatim\*?|Verbatim|lstlisting|minted)\}[\s\S]*?\\end\{\1\}/g)){
+   if(block[1]!=='verbatim')continue;
+   const start=block.index,end=start+block[0].length,raw=text.slice(start,end);
+   if(!/^\s*$/.test(text.slice(text.lastIndexOf('\n',start-1)+1,start))||!/^[ \t]*(?:\r?\n|$)/.test(text.slice(end)))continue;
+   if(!/^\\begin\{verbatim\}\r?\n[\s\S]*\n\\end\{verbatim\}$/.test(raw)||/[^\x20-\x7e\r\n]/.test(raw))continue;
+   const width=raw.split(/\r?\n/).reduce((w,line)=>Math.max(w,line.length),0);
+   if(width<40||width>43||text.slice(0,start).trimEnd().endsWith('\\begingroup\\small'))continue;
+   edits.push({start,end,value:'\\begingroup\\small\n'+raw+'\n\\endgroup'});
+   notes.push('Applied the ICML small type size locally to a wide verbatim block. Literal text is unchanged.');
+  }
+ }
+ // A full-width graphic or table in an ordinary two-column float
+ // overlays the adjacent column. Change only the matched outer pair.
+ const twoColumns=opts.targetProfile.twoColumn;
+ if(twoColumns){
+  let open=null;
+  for(const c of commands){
+   const name=c.args[0];
+   if(!['figure','table','figure*','table*'].includes(name))continue;
+   if(c.name==='begin'){open=open?{nested:true}:c;continue;}
+   if(c.name!=='end')continue;
+   const begin=open;open=null;
+   if(!begin||begin.nested||begin.args[0]!==name||name.endsWith('*'))continue;
+   const content=scanMask(text.slice(begin.end,c.start));
+   if(/\\begin\s*\{(?:minipage|subfigure|subtable|wrapfigure|wraptable)\}|\\(?:setlength|renewcommand)\s*\{?\\textwidth/.test(content))continue;
+   const wide=name==='figure'?find(content,'includegraphics').some(g=>g.opts.some(o=>{
+    const m=o.match(/(?:^|,)\s*width\s*=\s*(\d*\.?\d+)?\s*\\textwidth\s*(?:,|$)/);
+    return !!m&&(!m[1]||Number(m[1])>0.5);
+   })):/\\resizebox\*?\s*\{\s*(?:1(?:\.0+)?\s*)?\\textwidth\s*\}\s*\{\s*!\s*\}\s*\{\s*\\begin\s*\{tabular(?:x|\*)?\}/.test(content);
+   if(!wide)continue;
+   for(const token of [begin,c])edits.push({...token,value:token.raw.replace('{'+name+'}','{'+name+'*}')});
+   notes.push('Promoted a full-text-width source '+(name==='figure'?'graphic':'table')+' to a native two-column '+name+'; content and width are preserved.');
   }
  }
  for(const c of commands){
@@ -420,7 +493,7 @@ function transformedBody(text,family,opts,notes,removedLinks,main=false){
   }
   if(opts.mode==='anonymous'&&(['affiliation','affil','email','address','institute','thanks','authorrunning','titlerunning'].includes(c.name)||opts.universal&&['authors','authorinfo','correspondingauthor','ead','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','shortauthors','authornote','authornotemark','additionalaffiliation'].includes(c.name))){edits.push({...c,value:''});continue;}
   if(c.name==='IEEEPARstart'&&c.args.length===2){edits.push({...c,value:c.args.join('')});continue;}
-  if((opts.universal?!opts.targetProfile.twoColumn:family!=='IEEE')&&(c.name==='begin'||c.name==='end')&&['figure*','table*'].includes(c.args[0])){
+  if(!twoColumns&&(c.name==='begin'||c.name==='end')&&['figure*','table*'].includes(c.args[0])){
    // Preserve any placement argument after the mandatory environment name.
    edits.push({...c,value:c.raw.replace(/\{(figure|table)\*\}/,'{$1}')});continue;
   }
@@ -537,24 +610,42 @@ function flexibleColumns(spec,rows){
  }).join('');
  return {columnsSpec,textHeavy:flex.length>1};
 }
-function reflowTables(text){
+function reflowTables(text,nativeTables=false){
+ // sn-jnl wraps table in threeparttable, which measures the tabular itself.
+ // A nested resizebox breaks the measurement group. For unsupported cell
+ // layouts, retain the literal tabular and let the native wrapper size it.
+ const native=new Set();
+ if(nativeTables){
+  let table=false;
+  for(const c of cmds(text,{resizebox:3})){
+   if(c.args[0]==='table'&&['begin','end'].includes(c.name))table=c.name==='begin';
+   if(table&&c.name==='resizebox')native.add(c.start);
+  }
+ }
  // Only known full-width resizebox-wrapped plain l/c/r tabulars.
  // Preserve unsupported contents and report them for visual review.
  const candidates=cmds(text,{resizebox:3}).filter(c=>c.name==='resizebox'&&c.args.length===3&&c.args[1].trim()==='!');
- const edits=[];let skipped=0;
+ const edits=[];let skipped=0,unwrapped=0;
  for(const c of candidates){
   const inner=c.args[2],mask=scanMask(inner);
+  const keepNative=()=>{
+   if(native.has(c.start)&&/^\\(?:textwidth|linewidth|columnwidth)$/.test(c.args[0].trim())&&
+      /^\s*\\begin\s*\{tabular\}[\s\S]*\\end\s*\{tabular\}\s*$/.test(mask)&&
+      (mask.match(/\\begin\s*\{/g)||[]).length===1){
+     edits.push({...c,value:inner});unwrapped++;
+   }else skipped++;
+  };
   const m=mask.match(/^\s*\\begin\s*\{tabular\}\s*\{([lcr]{2,12})\}/);
-  if(!m){if(/\\begin\s*\{(?:tabular|tabularx|tabular\*)\}/.test(mask))skipped++;continue;}
+  if(!m){if(/\\begin\s*\{(?:tabular|tabularx|tabular\*)\}/.test(mask))keepNative();continue;}
   const e=[...mask.matchAll(/\\end\s*\{tabular\}/g)].pop();
-  if(!e||mask.slice(e.index+e[0].length).trim()||/\\begin\s*\{/.test(mask.slice(m[0].length,e.index))||/\\multirow\b/.test(mask)||!/^\\(?:linewidth|textwidth|columnwidth)$/.test(c.args[0].trim())){skipped++;continue;}
+  if(!e||mask.slice(e.index+e[0].length).trim()||/\\begin\s*\{/.test(mask.slice(m[0].length,e.index))||/\\multirow\b/.test(mask)||!/^\\(?:linewidth|textwidth|columnwidth)$/.test(c.args[0].trim())){keepNative();continue;}
   const rows=inner.slice(m[0].length,e.index),parsed=tableRows(rows,m[1].length);
-  if(!parsed||parsed.some(row=>row.some(cell=>/\\multicolumn\b/.test(cell)))){skipped++;continue;}
+  if(!parsed||parsed.some(row=>row.some(cell=>/\\multicolumn\b/.test(cell)))){keepNative();continue;}
   const {columnsSpec,textHeavy}=flexibleColumns(m[1],parsed);
   const value=String.raw`{\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{`+(textHeavy?'1.20':'1.12')+String.raw`}\setlength{\extrarowheight}{1pt}\begin{tabularx}{\linewidth}{`+columnsSpec+'}'+rows+String.raw`\end{tabularx}}`;
   edits.push({...c,value});
  }
- return {text:edit(text,edits),count:edits.length,skipped};
+ return {text:edit(text,edits),count:edits.length-unwrapped,skipped,unwrapped};
 }
 // Convert recognized IEEE journal author notes without manufacturing
 // author-to-affiliation relationships or changing the note text.
@@ -1007,6 +1098,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  opts.universal=plan.experimental||opts.experimental===true;
  opts.targetProfile=plan.target;
  opts.sourceProfile=plan.source;
+ opts.sourcePre=si.pre;
  if(/^ICML\d{4}$/.test(ti.family)&&plan.target.layout!=='icml-twocolumn')throw Error('Unsupported ICML target header. Select the official ICML example containing the full-width author block.');
  if(!si.title)throw Error('No literal \\title{...} was detected in the source. Choose the correct main file.');
  const notes=[],warnings=[],removedLinks=[];
@@ -1018,6 +1110,17 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(/\\(?:usepackage(?:\[[^\]]*\])?\{[^}]*biblatex|addbibresource)\b/.test(scanMask(allTex)))throw Error('The manuscript uses biblatex/Biber, which this release cannot safely migrate. Convert bibliography workflow first.');
  if(/\\(?:usepackage(?:\[[^\]]*\])?\{[^}]*biblatex|addbibresource)\b/.test(scanMask(tpl)))throw Error('The target template requires BibLaTeX/Biber. This workflow is not yet supported; use a BibTeX-compatible target example.');
  const setup=targetSetup(target,targetMain,ti,opts,notes);
+ // Some elsarticle classes already print "Appendix" in the section number.
+ // Only touch direct section labels after a literal appendix command.
+ opts.restoreAppendixPrefix=si.family==='Elsevier'&&ti.family==='ACM';
+ if(ti.family==='Elsevier'||opts.restoreAppendixPrefix){
+  const cls=[...(opts.restoreAppendixPrefix?source:target)].find(([k])=>basename(k)==='elsarticle.cls');
+  const appendix=find(si.body,'appendix')[0];
+  if(cls&&appendix&&/\\gdef\s*\\thesection\s*\{\s*\\appendixname\b/.test(scanMask(decode(cls[1])))){
+   const sections=scanMask(si.body.slice(appendix.end));
+   opts.prefixedSections=new Set([...sections.matchAll(/\\section\s*\{[^{}]*\}\s*\\label\s*\{([^{}]+)\}/g)].map(m=>m[1]));
+  }
+ }
  // Springer sample includes optional algorithm demonstrations. Do not
  // require their packages for a paper with no algorithm-related commands.
  if(ti.family==='Springer Nature'&&!/\\(?:begin\s*\{algorithm\*?|begin\s*\{algorithmic|(?:STATE|State|Procedure|Function|For|While|Require|Ensure|algorithmic[A-Za-z]*|listofalgorithms|algnewcommand|algdef|algblock|algloop|algrenewcommand|algtext|algstore|algrestore)\b)/.test(scanMask(allTex))){
@@ -1106,8 +1209,10 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   }
  }
 
- let reflowed=0,skippedTables=0;
- if(opts.reflowTables&&ti.family!=='IEEE'){const result=reflowTables(body);body=result.text;reflowed+=result.count;skippedTables+=result.skipped;}
+ const nativeTables=ti.family==='Springer Nature'&&[...target].some(([path,data])=>
+  basename(path)==='sn-jnl.cls'&&/\\renewenvironment\s*\{table\}[\s\S]{0,300}?\\begin\s*\{threeparttable\}/.test(scanMask(decode(data))));
+ let reflowed=0,skippedTables=0,unwrapped=0;
+ if(opts.reflowTables&&ti.family!=='IEEE'){const result=reflowTables(body,nativeTables);unwrapped+=result.unwrapped;body=result.text;reflowed+=result.count;skippedTables+=result.skipped;}
  if(opts.mode==='anonymous'&&/\\(?:section\*?|subsection\*?|begin)\{(?:acknowledg(?:e)?ments?|funding|author contributions?)\}/i.test(scanMask(body)))warnings.push('Potential identifying acknowledgment/funding/author contribution section retained. Review and remove identifying content before double-blind submission.');
  if(ti.family==='ACM'){
   warnings.push('ACM: this is a formatting draft, not a publication-ready file. Remove the nonacm draft option, supply the official rights/conference metadata and enable the required ACM Reference Format before publication.');
@@ -1146,7 +1251,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(original.visited.has(k)){
    let content=decode(source.get(k));
    if(docInfo(content))throw Error('Included file '+k+' contains its own document class/environment; subfiles conversion is not supported.');
-   let edited=transformedBody(content,ti.family,opts,notes,removedLinks);if(opts.reflowTables&&ti.family!=='IEEE'){const r=reflowTables(edited);edited=r.text;reflowed+=r.count;skippedTables+=r.skipped;}output.set(k,encode(edited));
+   let edited=transformedBody(content,ti.family,opts,notes,removedLinks);if(opts.reflowTables&&ti.family!=='IEEE'){const r=reflowTables(edited,nativeTables);unwrapped+=r.unwrapped;edited=r.text;reflowed+=r.count;skippedTables+=r.skipped;}output.set(k,encode(edited));
   }else{
    let b=source.get(k);
    // Remove obsolete source venue class/style/bibliography style support.
@@ -1182,7 +1287,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(si.className!==ti.className)notes.push('Document class: '+si.className+' → '+ti.className+'.');
  if(ti.style)notes.push('Using the exact uploaded target style: '+ti.style+'.');
  if(['ICLR','NeurIPS'].includes(ti.family))notes.push('Converted plain numeric-style \\cite commands to parenthetical natbib citations. Narrative citations need author review.');
- if(opts.universal? !plan.target.twoColumn:ti.family!=='IEEE')notes.push('Converted two-column figure/table environments into single-column floats.');
+ if(!plan.target.twoColumn)notes.push('Converted two-column figure/table environments into single-column floats.');
  if(opts.mode==='anonymous')notes.push('Removed source author information from front matter; stripped manuscript comments and non-rendering PNG text metadata where present.');
  if(removedLinks.length)warnings.push(removedLinks.length+' repository link occurrence(s) withheld. Third-party links may need restoration; replace author-linked URLs with anonymous resources where allowed.');
  if(metadataStripped)notes.push('Removed textual metadata from '+metadataStripped+' PNG image(s), retaining image data chunks.');
@@ -1191,6 +1296,10 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  // Avoid accidental duplicates of bibliography style and insert before the end of the document.
  const usesBibtex=/\\bibliography\s*\{/.test(scanMask(allTex));
  if(reflowed){notes.push('Reflowed '+reflowed+' simple resizebox-wrapped table(s) with content-aware column widths, wrapping prose and improved row spacing. Table cells were preserved. Inspect rendered widths.');}
+ if(unwrapped){
+  notes.push('Removed '+unwrapped+' resizebox wrapper(s) incompatible with the supplied Springer threeparttable layout. Preserved the original tabular contents.');
+  warnings.push('Check the natural width of the unscaled Springer table(s) in the PDF.');
+ }
  if(skippedTables)warnings.push('Kept '+skippedTables+' complex or nonstandard resizebox-wrapped table(s) unchanged instead of risking cell corruption; review rendered widths and alignment.');
  const addReflow=reflowed&&!setup.names.has('tabularx')&&!/\\usepackage(?:\[[^\]]*\])?\{[^}]*tabularx/.test(pre)?['\\usepackage{tabularx}']:[];
  const header=universal?renderUniversalHeader(universal.meta,si.title,transformedBody(universal.abstract,ti.family,opts,notes,removedLinks),universal.keywords,plan.target,opts,warnings,notes):null;
@@ -1205,7 +1314,12 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  const hasHyperref=setup.names.has('hyperref')||find(pre,'usepackage').some(c=>(c.args[0]||'').split(',').map(x=>x.trim()).includes('hyperref'));
  const elsNumericLinks=ti.family==='Elsevier'&&setup.bibstyle==='elsarticle-num'&&usesBibtex;
  if(elsNumericLinks&&!hasHyperref){
-  preamble.push('\\usepackage{hyperref}');
+  const clever=find(pre,'usepackage').find(c=>c.args[0]?.split(',').some(x=>x.trim()==='cleveref'));
+  if(clever){
+   const index=1+setup.lines.length;
+   preamble[index]=pre.slice(0,clever.start)+'\\usepackage{hyperref}\n'+pre.slice(clever.start);
+   notes.push('Loaded the added Elsevier hyperref package before cleveref to preserve cross-references.');
+  }else preamble.push('\\usepackage{hyperref}');
   notes.push('Enabled URL-safe rendering in the Elsevier numerical bibliography, including DOI underscores. The bibliography records are unchanged.');
  }
  if(ti.family==='Article')preamble.push('\\date{}');
@@ -1235,7 +1349,9 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  const result=preamble.filter(Boolean).join('\n')+'\n\n\\begin{document}\n'+(header?header.body+(protectElsevierTitle?'\\suppressfloats[t]\n':''):'\\maketitle\n'+(protectICLRTitle?'\\suppressfloats[t]\n':''))+body.trim()+'\n'+(usesBibtex&&setup.bibstyle!=='class-managed'?'\\bibliographystyle{'+setup.bibstyle+'}\n':'')+'\\end{document}\n';
  // Output only source dependencies and target support; retain root path of the selected source main.
  output.set(sourceMain,encode(result));
- const final=inventory(output,sourceMain);
+ const audit=preflight();
+ const final=inventory(output,sourceMain,audit);
+ const diagnostics=audit.finish(final);
  const binarySame=(x,y)=>!!y&&x.length===y.length&&x.every((v,i)=>v===y[i]);
  const allFig=[...new Set(original.figures)];
  const figsPreserved=allFig.filter(k=>{const originalData=source.get(k);const expected=opts.mode==='anonymous'&&/\.png$/i.test(k)?safePng(originalData):originalData;return binarySame(expected,output.get(k));}).length;
@@ -1265,10 +1381,10 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(sourceMain.includes('/'))warnings.push('Main document is in a subdirectory. Select '+sourceMain+' in Overleaf and verify relative paths.');
  if(checks.some(x=>!x.ok))warnings.push('At least one static preservation check differs. Inspect the generated project before relying on it.');
  warnings.push('Compilation and page limits are not verified by this browser-only release. Compile in Overleaf, inspect visuals, check target venue requirements, and fix any reported issues.');
- const report={source:{family:si.family,style:si.style,className:si.className,main:sourceMain},target:{family:ti.family,style:ti.style,className:ti.className,main:targetMain,bibliographyStyle:setup.bibstyle},mode:opts.mode,conversionMode:opts.universal?'experimental':'adapter',templateProfile:plan.target,aiStatement:{status:aiStatus,requirement:aiReview.requirement},title:compact(si.title),main:sourceMain,files:[...output.keys()].sort(),checks,notes:[...new Set(notes)],warnings:[...new Set(warnings)],removedRepositoryLinks:[...new Set(removedLinks)],supportCount,validation:'Static inventory only; not compiled. No semantic or anonymity guarantee.'};
+ const report={diagnostics,source:{family:si.family,style:si.style,className:si.className,main:sourceMain},target:{family:ti.family,style:ti.style,className:ti.className,main:targetMain,bibliographyStyle:setup.bibstyle},mode:opts.mode,conversionMode:opts.universal?'experimental':'adapter',templateProfile:plan.target,aiStatement:{status:aiStatus,requirement:aiReview.requirement},title:compact(si.title),main:sourceMain,files:[...output.keys()].sort(),checks,notes:[...new Set(notes)],warnings:[...new Set(warnings)],removedRepositoryLinks:[...new Set(removedLinks)],supportCount,validation:'Static inventory only; not compiled. No semantic or anonymity guarantee.'};
  return {files:output,report,preview:result,original:raw};
 }
 export function reportMarkdown(r){
  const esc=s=>String(s).replace(/[\r\n]+/g,' ').replace(/\|/g,'\\|');
- return ['# Overleaf Transform — Conversion report','', '**Manuscript:** '+r.title,'**Source:** '+r.source.family+' ('+r.source.className+')','**Target:** '+r.target.family+' ('+(r.target.style||r.target.className)+')','**Submission mode:** '+r.mode,'**Conversion mode:** '+(r.conversionMode||'adapter'),'**Detected layout:** '+(r.templateProfile?.layout||'standard')+'; author pattern: '+(r.templateProfile?.authorPattern||'standard')+'; abstract: '+(r.templateProfile?.abstractForm||'environment')+'; columns: '+(r.templateProfile?.twoColumn?'two':'one (inferred)'),'**Main document:** `'+r.main+'`','**Bibliography style:** '+r.target.bibliographyStyle,'**AI-use statement:** '+(r.aiStatement?.status||'not-detected')+' ('+(r.aiStatement?.requirement||'not-detected')+')','', '## Integrity checks','| Check | Source | Converted | Static result |','|---|---:|---:|---|',...r.checks.map(c=>'| '+esc(c.name)+' | '+c.before+' | '+c.after+' | '+(c.ok?'Preserved':'Review')+' |'),'','## Changes',...r.notes.map(x=>'- '+x),'','## Review required',...r.warnings.map(x=>'- '+x),'','## Included files',...r.files.map(x=>'- `'+x+'`'),'','Validation is static and heuristic. Neither LaTeX compilation, semantic equivalence, anonymity, page limits nor submission-policy compliance are certified. The original project is unchanged.'].join('\n');
+ return ['# Overleaf Transform — Conversion report','', '**Manuscript:** '+r.title,'**Source:** '+r.source.family+' ('+r.source.className+')','**Target:** '+r.target.family+' ('+(r.target.style||r.target.className)+')','**Submission mode:** '+r.mode,'**Conversion mode:** '+(r.conversionMode||'adapter'),'**Detected layout:** '+(r.templateProfile?.layout||'standard')+'; author pattern: '+(r.templateProfile?.authorPattern||'standard')+'; abstract: '+(r.templateProfile?.abstractForm||'environment')+'; columns: '+(r.templateProfile?.twoColumn?'two':'one (inferred)'),'**Main document:** `'+r.main+'`','**Bibliography style:** '+r.target.bibliographyStyle,'**AI-use statement:** '+(r.aiStatement?.status||'not-detected')+' ('+(r.aiStatement?.requirement||'not-detected')+')','', '## Integrity checks','| Check | Source | Converted | Static result |','|---|---:|---:|---|',...r.checks.map(c=>'| '+esc(c.name)+' | '+c.before+' | '+c.after+' | '+(c.ok?'Preserved':'Review')+' |'),'',...diagnosticMarkdown(r),'','## Changes',...r.notes.map(x=>'- '+x),'','## Review required',...r.warnings.map(x=>'- '+x),'','## Included files',...r.files.map(x=>'- `'+x+'`'),'','Validation is static and heuristic. Neither LaTeX compilation, semantic equivalence, anonymity, page limits nor submission-policy compliance are certified. The original project is unchanged.'].join('\n');
 }

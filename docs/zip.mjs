@@ -1,5 +1,6 @@
 /* Minimal ZIP32 reader/writer. Browser-native raw DEFLATE; no external dependency. */
-const MAX_TOTAL=180*1024*1024, MAX_FILES=3000, MAX_ENTRY=80*1024*1024;
+export const MAX_TOTAL=180*1024*1024;
+const MAX_FILES=3000, MAX_ENTRY=80*1024*1024;
 const enc=new TextEncoder(), dec=new TextDecoder('utf-8',{fatal:true});
 const table=Uint32Array.from({length:256},(_,i)=>{let c=i; for(let j=0;j<8;j++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);return c>>>0;});
 export function crc32(b){let c=0xffffffff;for(const x of b)c=table[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
@@ -7,7 +8,7 @@ function pathSafe(s){if(!s||s.length>600||s.startsWith('/')||s.includes('\\')||s
 function check(b,at,n){if(at<0||n<0||at+n>b.length)throw Error('Invalid or truncated ZIP archive.');}
 export async function readZip(input,{preservePaths=false}={}){
  const b=input instanceof Uint8Array?input:new Uint8Array(input);
- if(b.length<22||b.length>MAX_TOTAL)throw Error('ZIP is invalid or exceeds the 180 MB input limit.');
+ if(b.length<22||b.length>MAX_TOTAL)throw Error('ZIP is invalid or exceeds the 180 MiB input limit.');
  const v=new DataView(b.buffer,b.byteOffset,b.byteLength),u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true);
  let end=-1;for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--){if(u32(i)===0x06054b50&&i+22+u16(i+20)===b.length){end=i;break;}}
  if(end<0)throw Error('No valid ZIP directory found.');
@@ -20,20 +21,51 @@ export async function readZip(input,{preservePaths=false}={}){
   const flags=u16(at+8),method=u16(at+10),crc=u32(at+16),cs=u32(at+20),us=u32(at+24),nl=u16(at+28),el=u16(at+30),cl=u16(at+32),attr=u32(at+38),local=u32(at+42);
   check(b,at+46,nl+el+cl);
   let name;try{name=pathSafe(dec.decode(b.subarray(at+46,at+46+nl)));}catch(e){throw Error('ZIP has a path that is unsafe or not UTF-8: '+e.message);}
-  if(seen.has(name.toLowerCase()))throw Error('Duplicate ZIP path: '+name);seen.add(name.toLowerCase());
-  if(flags&1||![0,8].includes(method)||(attr>>>16&0xf000)===0xa000)throw Error('Encrypted, linked, or unsupported ZIP entry: '+name);
+  const key=name.normalize('NFC').toLowerCase();
+  if(seen.has(key))throw Error('Duplicate ZIP path: '+name);
+  seen.add(key);
+  if(u16(at+34)!==0)throw Error('Multi-disk ZIP entries are not supported.');
+  const type=attr>>>16&0xf000;
+  if((flags&~0x080e)||![0,8].includes(method)||![0,0x4000,0x8000].includes(type))throw Error('Encrypted, linked, or unsupported ZIP entry: '+name);
   total+=us;if(total>MAX_TOTAL||us>MAX_ENTRY||cs===0xffffffff||us===0xffffffff)throw Error('Expanded archive exceeds safe size limits.');
-  entries.push({name,flags,method,crc,cs,us,local});
+  if(name.endsWith('/')?us!==0:type===0x4000)throw Error('Invalid ZIP directory record: '+name);
+  if(method===0&&cs!==us)throw Error('Stored ZIP entry sizes disagree: '+name);
+  entries.push({name,flags,method,crc,cs,us,local,rawName:b.subarray(at+46,at+46+nl)});
   at+=46+nl+el+cl;
  }
  if(at!==offset+size)throw Error('ZIP directory size does not match its contents.');
+ // Validate the entire directory and its local records before expanding data.
+ // Streaming writers may defer CRC and sizes to a ZIP32 data descriptor.
+ for(const key of seen){
+  for(let i=key.indexOf('/');i>=0;i=key.indexOf('/',i+1)){
+   if(seen.has(key.slice(0,i)))throw Error('File/folder path conflict: '+key);
+  }
+ }
+ let previousEnd=0;
+ for(const e of [...entries].sort((a,b)=>a.local-b.local)){
+  const p=e.local;
+  check(b,p,30);
+  if(p<previousEnd)throw Error('Overlapping ZIP entries.');
+  if(u32(p)!==0x04034b50||u16(p+6)!==e.flags||u16(p+8)!==e.method)throw Error('Invalid local ZIP header: '+e.name);
+  const nl=u16(p+26),extra=u16(p+28);
+  check(b,p+30,nl+extra);
+  if(nl!==e.rawName.length||!e.rawName.every((c,i)=>c===b[p+30+i]))throw Error('Local ZIP path differs from directory: '+e.name);
+  e.start=p+30+nl+extra;
+  previousEnd=e.start+e.cs;
+  if(previousEnd>offset)throw Error('ZIP entry overlaps directory.');
+  const fields=[e.crc,e.cs,e.us],streaming=e.flags&8;
+  if(fields.some((n,i)=>{const v=u32(p+14+4*i);return v!==n&&!(streaming&&v===0);}))throw Error('Local ZIP integrity check failed: '+e.name);
+  if(streaming){
+   const matches=q=>q+12<=offset&&fields.every((n,i)=>u32(q+4*i)===n);
+   if(previousEnd+16<=offset&&u32(previousEnd)===0x08074b50&&matches(previousEnd+4))previousEnd+=16;
+   else if(matches(previousEnd))previousEnd+=12;
+   else throw Error('Invalid ZIP data descriptor: '+e.name);
+  }
+ }
  const map=new Map();
  for(const e of entries){
   if(e.name.endsWith('/')||e.name.startsWith('__MACOSX/')||e.name.split('/').pop().startsWith('._'))continue;
-  check(b,e.local,30);if(u32(e.local)!==0x04034b50||u16(e.local+8)!==e.method)throw Error('Invalid local ZIP header: '+e.name);
-  const start=e.local+30+u16(e.local+26)+u16(e.local+28);check(b,start,e.cs);
-  if(start+e.cs>offset)throw Error('ZIP entry overlaps directory.');
-  let bytes=b.slice(start,start+e.cs);
+  let bytes=b.slice(e.start,e.start+e.cs);
   if(e.method===8){
    let reader;
    try{
