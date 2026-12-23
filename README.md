@@ -2,6 +2,26 @@
 
 A browser-based utility for converting research manuscripts between LaTeX venue templates while preserving scientific content. The converter takes a source project ZIP and a target template ZIP and produces a separate LaTeX project ready to inspect and compile.
 
+## v2.3.0 changes
+
+The [release notes](RELEASE_NOTES.md) describe changes, validation coverage and remaining review items.
+
+The ZIP reader checks paths, file types, matching local and central records, streaming descriptors, sizes and checksums. It accepts conventional ZIP32 with stored or raw DEFLATE entries. Each uploaded archive and its expanded contents are limited to 180 MiB each, with at most 3,000 entries including folders and 80 MiB per expanded entry. Re-export inconsistent files as standard unencrypted ZIP32 archives. Keep a copy of the original.
+
+An Elsevier-to-ACM conversion now restores the word “Appendix” when the original class supplied it for a direct section reference. Check differently formatted labels, macros and appendix references in other languages manually.
+
+This build checks which math package acmart loaded at compile time. It uses the appendix prefix supplied by compatible elsarticle classes and applies the template’s small size to standalone ICML 2027 verbatim blocks with 40–43 ASCII characters on the longest line. Inspect the rendered code and verify venue typography before submission. Narrow screens stack progress labels and download controls.
+
+After conversion, **Compilation diagnostics** lists likely errors with paths, line numbers and suggested fixes. The scan follows included files and checks missing dependencies, circular inputs, environment nesting, labels, citations, duplicate database keys and selected package conflicts. The results are heuristic because classes and macros may supply definitions at runtime.
+
+Compile the exported project in Overleaf or a local TeX installation. Open **Analyze a LaTeX or BibTeX log** and choose the latest .log or .blg file, or paste compiler output and select **Analyze log**. The reader distinguishes errors from warnings, including overfull boxes, and shows the PDF page count when present. A PDF can be generated even when compilation reports errors.
+
+Logs stay in memory. Only the current log's diagnostic summaries go into the downloaded report. Clear the log before sharing the report if filenames or error messages contain private information. The project ZIP never includes the imported log. File selection, pasted text changes and new conversions invalidate prior log results. Limits are 4 MiB of UTF-8 text and 150,000 lines. The reader shows up to 100 findings, prioritizes errors and groups repeated messages. It cannot verify that the log matches the current revision or detect every TeX diagnostic.
+
+This release addresses CVPR deferred cleveref options, Elsevier numerical hyperlink package ordering, full-width floats in two-column layouts and the Springer Nature native threeparttable wrapper. With table reflow enabled, the converter may remove an incompatible scaling wrapper around a complex Springer table while retaining the original tabular content. Inspect the resulting width. The reader never applies arbitrary edits from a compiler log.
+
+The automated tests include synthetic projects with 24 and 120 station files, nested inputs, custom macros, multiple bibliography files, grouped tables, cross-references and literal code. The tests require no TeX installation. For independent compilation, use a suitably isolated TeX environment.
+
 ## v2.2.0 changes
 
 This release adds template-native draft generation tested with the actual CVPR 2027, ICML 2027, ACM acmart 2.19 (proceedings), Springer LNCS 2.25 and Elsevier elsarticle 3.4c (numerical, author-year and numbered-name bibliography examples) templates. Twenty-two fictional source-to-template layouts and both ICML-to-LNCS round-trips compiled on Overleaf with zero LaTeX errors after fixes. Ten selected cross-template round-trip layouts compiled (eight locally, two on Overleaf). These tests are not a universal compatibility guarantee.
@@ -35,6 +55,10 @@ python -m http.server 8000 --directory docs
 ```
 
 Open <http://localhost:8000> in a recent browser that supports raw DEFLATE streams. If your Python executable is named `python3`, use that instead.
+
+### Build the standalone HTML
+
+Run `python3 scripts/build-offline.py` from the project root. Open the resulting HTML in `output/` in a recent browser. The builder uses the Python standard library and packages the same modules and styles with content security policy hashes. An optional first argument sets the output directory.
 
 ### Host on GitHub Pages
 
@@ -97,14 +121,18 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/styles.css` — responsive interface.
 - `docs/app.mjs` — archive input, settings, display and downloads.
 - `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
+- `docs/diagnostics.mjs` — static findings, compiler log analysis and suggested fixes.
 - `docs/zip.mjs` — ZIP32 reading, safety bounds, decompression and export.
 - `tests/test-engine.mjs` — synthetic conversion and archive tests.
+- `tests/test-reliability.mjs` and `tests/stress-fixture.mjs` — stress cases and log-reader regressions.
+- `tests/test-archives.mjs` — ZIP32 validation and streaming archive tests.
+- `scripts/build-offline.py` — standalone HTML builder.
 
 ## Roadmap
 
 - Expand the experimental ACM, Springer LNCS, Elsevier, CVPR and ICML mappings to additional versions, template variants and sources.
 - More robust LaTeX parsing and package compatibility detection.
-- Compilation diagnostics and rendered layout checks.
+- Broader compiler log coverage and rendered layout checks.
 - Page-limit-aware reflow.
 - Additional synthetic regression tests.
 

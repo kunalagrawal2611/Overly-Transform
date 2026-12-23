@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.2.0">
-  <script type="module" src="app.mjs?v=2.2.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.3.0">
+  <script type="module" src="app.mjs?v=2.3.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -69,7 +69,7 @@
           <fieldset><legend>Conversion options</legend>
             <label class="check-label"><input type="checkbox" id="redactLinks" checked><span><strong>Withhold repository links for review</strong><small>GitHub, GitLab, Bitbucket; inspect third-party links afterward.</small></span></label>
             <label class="check-label"><input type="checkbox" id="removeSpacing" checked><span><strong>Remove manual vertical spacing</strong><small>Let the target style control spacing.</small></span></label>
-            <label class="check-label"><input type="checkbox" id="reflowTables" checked><span><strong>Reflow simple resized tables</strong><small>Adapt column widths and row spacing while preserving data and citations.</small></span></label>
+            <label class="check-label"><input type="checkbox" id="reflowTables" checked><span><strong>Reflow simple resized tables</strong><small>Adapt column widths and row spacing. For Springer tables, remove incompatible scaling wrappers when needed.</small></span></label>
             <label class="check-label"><input type="checkbox" id="hideLinkBorders" checked><span><strong>Hide citation and link borders</strong><small>Keep links clickable without colored boxes or link coloring.</small></span></label>
           </fieldset>
         </div>
@@ -112,7 +112,30 @@
         <div class="metric"><span>Integrity checks</span><strong id="resultPassed"></strong><small>Static preservation checks</small></div>
         <div class="metric"><span>Output files</span><strong id="resultFiles"></strong><small id="resultFileSize"></small></div>
       </div>
-      <div class="alert warning"><strong>Review before submission</strong><p>Compilation, page limits and complete anonymity are not verified in this browser release. Inspect the generated project and compile it in Overleaf.</p></div>
+      <section class="compile-panel" aria-labelledby="compile-title">
+        <div class="diagnostic-head">
+          <h3 id="compile-title">Compilation diagnostics</h3>
+          <span id="preflightStatus" role="status"></span>
+        </div>
+        <p>Static checks scan the converted source. Compile the ZIP in Overleaf, then inspect the PDF, page limits and identifying details.</p>
+        <ul class="diagnostic-list" id="staticIssues"></ul>
+        <details id="logPanel">
+          <summary>Analyze a LaTeX or BibTeX log</summary>
+          <p id="logHint">Choose the latest .log or .blg file, or paste compiler output. Analysis stays on this device. The report includes diagnostic text, which may contain personal details. Clear the log to exclude it. The ZIP stays unchanged.</p>
+          <div class="log-actions">
+            <label class="button secondary small log-picker">Choose log file<input type="file" id="logInput" accept=".log,.blg,.txt" aria-label="Choose log file" aria-describedby="logHint"></label>
+            <span id="logFileName">Up to 4 MiB</span>
+            <button class="button textbtn hidden" id="clearLog" type="button">Clear log</button>
+          </div>
+          <textarea id="logText" aria-label="Paste compiler output" placeholder="Paste compiler output here" spellcheck="false" rows="4" maxlength="4194305"></textarea>
+          <div class="diagnostic-head">
+            <button class="button small primary" id="analyzeLog" type="button" disabled>Analyze log</button>
+            <span role="status" id="logStatus"></span>
+          </div>
+          <ul class="diagnostic-list" id="logIssues"></ul>
+          <p id="logCaution" class="hidden">Check that the log matches this project and revision. A PDF can still contain errors. Inspect the rendered pages before submission.</p>
+        </details>
+      </section>
       <div class="result-columns">
         <div class="check-panel">
           <h3>Preservation checks</h3>
@@ -131,6 +154,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.2.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.3.0</span></footer>
 </body>
 </html>

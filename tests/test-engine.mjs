@@ -616,3 +616,58 @@ customTheorem.set('paper.tex',encode(decode(customTheorem.get('paper.tex')).repl
 \begin{document}`)));
 assert.throws(()=>convert(customTheorem,mathLNCS,'paper.tex','sample.tex',{experimental:true,mode:'final'}),/native theorem\/proof definitions/);
 console.log('PASS LNCS native theorem and AMS font compatibility; custom theorem declarations require manual mapping.');
+
+// Regression fixtures contain only short synthetic representations of the
+// relevant preamble patterns. Do not bundle venue class or style files.
+const {stressManuscript}=await import('./stress-fixture.mjs');
+const nestedSource=stressManuscript(2);
+const deferredCVPR=new Map(cvprExample);
+deferredCVPR.set('cvpr.sty',encode('\\AtEndPreamble{%\n\\usepackage[capitalize]{cleveref}\n}'));
+const nativeSpringer=new Map(sn);
+nativeSpringer.set('sn-jnl.cls',encode('\\renewenvironment{table}[1][]{\\begin{threeparttable}}{\\end{threeparttable}}'));
+for(const mode of ['anonymous','final']){
+ const options={mode,experimental:true};
+ const cvprDraft=convert(nestedSource,deferredCVPR,'paper.tex','main.tex',options);
+ assert.match(cvprDraft.preview,/\\PassOptionsToPackage\{capitalize\}\{cleveref\}[\s\S]+\\usepackage\{cleveref\}/);
+ assert(!convert(nestedSource,cvprExample,'paper.tex','main.tex',options).preview.includes('PassOptionsToPackage'));
+ const elsDraft=convert(nestedSource,els,'paper.tex','sample.tex',options);
+ assert.match(elsDraft.preview,/\\usepackage\{hyperref\}\s*\\usepackage\{cleveref\}/);
+ assert.equal(elsDraft.report.diagnostics.length,0);
+ const springerDraft=convert(nestedSource,nativeSpringer,'paper.tex','sample.tex',options);
+ const design=decode(springerDraft.files.get('sections/design.tex'));
+ assert(!design.includes('\\resizebox'));
+ assert(design.includes('\\multirow{2}{*}{North}'));
+ assert(springerDraft.report.checks.every(x=>x.ok));
+ assert(decode(convert(nestedSource,nativeSpringer,'paper.tex','sample.tex',{...options,reflowTables:false}).files.get('sections/design.tex')).includes('\\resizebox'));
+ assert(decode(convert(nestedSource,sn,'paper.tex','sample.tex',options).files.get('sections/design.tex')).includes('\\resizebox'));
+}
+console.log('PASS CVPR package options, Elsevier package order and opt-out-aware native Springer table handling.');
+
+const prefixedEls=new Map(els);
+prefixedEls.set('elsarticle.cls',encode(latex`\gdef\thesection{\appendixname~\@Alph\c@section}`));
+for(const mode of ['anonymous','final']){
+ const options={mode,experimental:true,aiStatement:{action:'omit'}};
+ const acm=convert(nestedSource,acmExample,'paper.tex','sigconf.tex',options);
+ assert(acm.preview.includes(latex`\IfPackageLoadedTF{newtxmath}{}{\usepackage{amssymb}}`));
+ assert.equal(acm.preview.match(/amssymb/g).length,1);
+ assert(acm.preview.includes('booktabs,multirow'));
+ const elsOut=convert(nestedSource,prefixedEls,'paper.tex','sample.tex',options);
+ assert(elsOut.preview.includes(latex`and \ref{sec:details}.`));
+ assert(convert(nestedSource,els,'paper.tex','sample.tex',options).preview.includes(latex`Appendix~\ref{sec:details}`));
+ const icml=convert(nestedSource,icmlExample,'paper.tex','example.tex',options);
+ const code=decode(icml.files.get('sections/calibration.tex'));
+ assert(code.includes(latex`\begingroup\small`));
+ assert.equal(code.replace('\\begingroup\\small\n','').replace('\n\\endgroup',''),decode(nestedSource.get('sections/calibration.tex')));
+ for(const draft of [icml,elsOut,acm])assert(draft.report.checks.every(c=>c.ok));
+}
+console.log('PASS ACM font fallback, class-specific appendix references and ICML literal code preservation.');
+
+for(const mode of ['anonymous','final']){
+ const options={mode,experimental:true};
+ const fromEls=convert(nestedSource,prefixedEls,'paper.tex','sample.tex',options);
+ const restored=convert(fromEls.files,acmExample,'paper.tex','sigconf.tex',options);
+ assert(restored.preview.includes('and Appendix~\\ref{sec:details}.'));
+ assert(!restored.preview.includes('Appendix~Appendix'));
+ assert(restored.report.checks.every(x=>x.ok));
+}
+console.log('PASS Elsevier to ACM appendix reference round trip.');
