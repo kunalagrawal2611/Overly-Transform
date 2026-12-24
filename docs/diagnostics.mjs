@@ -5,11 +5,14 @@ const guidance={
  'input-cycle':'Remove the circular input or include command.',
  'duplicate-label':'Give each label a unique name and update the references to it.',
  'undefined-label':'Check the label and its spelling. Recompile twice after changes.',
+ 'citation-case':'Match the capitalization in the bibliography. Backends may handle key case differently.',
  'undefined-citation':'Check the citation key and database, run BibTeX, then run LaTeX twice.',
  'duplicate-key':'Keep one bibliography entry per key or rename the duplicate and update citations.',
  'environment':'Match the opening and closing environment names and nesting order.',
  'package-order':'Load hyperref before cleveref. Check packages loaded by the class first.',
  'package-clash':'Consolidate package options before the first load, including loads by the venue class or style.',
+ 'citation-style':'A numeric reference list cannot supply author–year data. Use the original .bib database and target style, or select numeric citations if the venue allows them.',
+ 'font-expansion':'Check that scalable versions of the selected fonts are installed. For T1 Computer Modern, check CM-Super. Rebuild in the target TeX environment.',
  'command':'Check the spelling, defining package and custom macros in the preamble.',
  'definition':'Check for a command or environment already defined by the target class.',
  'overflow':'Inspect the indicated area in the PDF. Check long lines, column widths and oversized floats.',
@@ -65,7 +68,9 @@ export function preflight(){
    for(const {arg,at} of environments)add('environment','Unclosed environment '+arg,at);
    const refs=new Set(inventory.undefinedRefs),cites=new Set(inventory.undefinedCites);
    for(const {kind,key,at} of uses){
-    if((kind==='label'?refs:cites).has(key))
+    if(kind==='citation'&&cites.has(key)&&inventory.databaseKeys?.has(key.toLowerCase())){
+     add('citation-case','Citation '+key+' differs in case from '+inventory.databaseKeys.get(key.toLowerCase()),at,'warning');
+    }else if((kind==='label'?refs:cites).has(key))
      add('undefined-'+kind,'Unresolved '+kind+' '+key,at,'warning');
    }
    return issues;
@@ -74,6 +79,8 @@ export function preflight(){
 }
 
 function category(s){
+ if(/Bibliography not compatible with author-yea/i.test(s))return 'citation-style';
+ if(/pdfTeX error \(font expansion\)|auto expansion is only possible with scalable fonts/i.test(s))return 'font-expansion';
  if(/Option clash for package/i.test(s))return 'package-clash';
  if(/cleveref.*(?:loaded|load).*after.*hyperref/i.test(s))return 'package-order';
  if(/(?:file.*not found|can't find file|cannot find.*file|couldn't open (?:database|style) file)/i.test(s))return 'missing-file';

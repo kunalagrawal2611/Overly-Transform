@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.3.0">
-  <script type="module" src="app.mjs?v=2.3.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.4.0">
+  <script type="module" src="app.mjs?v=2.4.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -67,9 +67,11 @@
             <label class="radio-card"><input type="radio" name="mode" value="final"><span><strong>Named / final submission</strong><small>Adapt standard author layout and enable recognized final mode.</small></span></label>
           </fieldset>
           <fieldset><legend>Conversion options</legend>
+            <label class="check-label"><input type="checkbox" id="withholdAcknowledgments" checked><span><strong>Withhold acknowledgments and funding</strong><small>Anonymous copies only. Review complex sections and required disclosures.</small></span></label>
+            <label class="check-label"><input type="checkbox" id="fitDisplays" checked><span><strong>Fit wide equations</strong><small>Adjust supported matrix and vector displays. Check font size and numbering.</small></span></label>
             <label class="check-label"><input type="checkbox" id="redactLinks" checked><span><strong>Withhold repository links for review</strong><small>GitHub, GitLab, Bitbucket; inspect third-party links afterward.</small></span></label>
             <label class="check-label"><input type="checkbox" id="removeSpacing" checked><span><strong>Remove manual vertical spacing</strong><small>Let the target style control spacing.</small></span></label>
-            <label class="check-label"><input type="checkbox" id="reflowTables" checked><span><strong>Reflow simple resized tables</strong><small>Adapt column widths and row spacing. For Springer tables, remove incompatible scaling wrappers when needed.</small></span></label>
+            <label class="check-label"><input type="checkbox" id="reflowTables" checked><span><strong>Fit tables and grouped figures</strong><small>Adapt column widths and row spacing. For Springer tables, remove incompatible scaling wrappers when needed.</small></span></label>
             <label class="check-label"><input type="checkbox" id="hideLinkBorders" checked><span><strong>Hide citation and link borders</strong><small>Keep links clickable without colored boxes or link coloring.</small></span></label>
           </fieldset>
         </div>
@@ -133,6 +135,12 @@
             <span role="status" id="logStatus"></span>
           </div>
           <ul class="diagnostic-list" id="logIssues"></ul>
+          <div id="repairPanel" class="hidden">
+            <strong>Try a font expansion fix</strong>
+            <p>This copy loads <code>microtype</code> with <code>expansion=false</code> in the main file. Line breaks may change. Confirm the log belongs to this conversion before using the copy.</p>
+            <button type="button" class="button small secondary" id="repairZip">Download adjusted ZIP</button>
+            <p id="repairStatus" role="status"></p>
+          </div>
           <p id="logCaution" class="hidden">Check that the log matches this project and revision. A PDF can still contain errors. Inspect the rendered pages before submission.</p>
         </details>
       </section>
@@ -154,6 +162,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.3.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.4.0</span></footer>
 </body>
 </html>

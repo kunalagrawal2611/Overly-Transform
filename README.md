@@ -2,9 +2,29 @@
 
 A browser-based utility for converting research manuscripts between LaTeX venue templates while preserving scientific content. The converter takes a source project ZIP and a target template ZIP and produces a separate LaTeX project ready to inspect and compile.
 
-## v2.3.0 changes
+[Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-The [release notes](RELEASE_NOTES.md) describe changes, validation coverage and remaining review items.
+## v2.4.0 stable release
+
+See [the release notes](RELEASE_NOTES.md) for equation and table fitting, acknowledgment handling, figure metadata and review limits. The app runs in the browser. After conversion, paste the latest compiler output under **Analyze a LaTeX or BibTeX log**. A matching pdfTeX expansion error may enable **Download adjusted ZIP**. Compile that copy separately.
+
+### Review copies
+
+Select **Anonymous review** to withhold simple acknowledgments and funding statements. Uncheck **Withhold acknowledgments and funding** if the venue requires them during review. Complex material, including cited acknowledgments, may remain. Check the report, the exported files and the compiled PDF. Keep the original manuscript to generate the named version.
+
+**Fit wide equations** changes supported align macros in single-column article and ICLR drafts. **Fit tables and grouped figures** adjusts eligible tables, grouped images and algorithm comments. Review small print, equation numbering, margins and the venue's minimum font size. The converter does not run a TeX compiler.
+
+### Compare local PDFs
+
+Use Python 3.10 or later with PyMuPDF and Pillow installed. Run the following command from the project directory. Use a fresh output path.
+
+```sh
+python3 scripts/compare-pdfs.py before.pdf after.pdf comparison.html
+```
+
+The report pairs pages by ordinal position, embeds the rendered pages and highlights changes of 32 or more levels in any RGB channel at 72 dpi. Different page dimensions and unmatched pages are shown separately. Reflow, new line breaks and font rendering all affect the result. The percentage measures changed page pixels, not accuracy. Keep reports private. The script accepts unlocked PDFs up to 100 pages and 100 MiB each.
+
+## v2.3.0 changes
 
 The ZIP reader checks paths, file types, matching local and central records, streaming descriptors, sizes and checksums. It accepts conventional ZIP32 with stored or raw DEFLATE entries. Each uploaded archive and its expanded contents are limited to 180 MiB each, with at most 3,000 entries including folders and 80 MiB per expanded entry. Re-export inconsistent files as standard unencrypted ZIP32 archives. Keep a copy of the original.
 
