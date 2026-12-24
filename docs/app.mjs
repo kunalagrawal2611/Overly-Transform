@@ -1,6 +1,6 @@
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.3.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.3.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.3.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.4.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.4.0';
+import {fontRepair,projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.4.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -105,6 +105,8 @@ function refresh(){
  $('step3').className='step '+(state.result?'current':'');
  if(state.result)$('step2').className='step done';
  const mode=document.querySelector('input[name=mode]:checked').value;
+ $('withholdAcknowledgments').disabled=mode==='final';
+ $('withholdAcknowledgments').closest('label').style.opacity=mode==='final'?'0.55':'1';
  $('redactLinks').disabled=mode==='final';
  $('redactLinks').closest('label').style.opacity=mode==='final'?'0.55':'1';
  text('actionHint',state.busy?'Processing files on this device…':!both?'Upload both ZIP files to begin.':!ok?'Choose valid main documents.':!approved?'Confirm experimental conversion before continuing.':!ready?'Review the AI-use statement option before converting.':'Both projects loaded. Conversion runs locally in your browser.');
@@ -141,7 +143,7 @@ for(const kind of ['source','target']){
  $(kind+'Clear').addEventListener('click',()=>{if(state.busy)return;state[kind]=null;$(kind+'Input').value='';invalidate();renderFile(kind);});
  $(kind+'Main').addEventListener('change',()=>{invalidate();updateDetected(kind);refresh()});
 }
-document.querySelectorAll('input[name=mode],#redactLinks,#removeSpacing,#reflowTables,#hideLinkBorders,#experimental').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
+document.querySelectorAll('input[name=mode],#redactLinks,#fitDisplays,#withholdAcknowledgments,#removeSpacing,#reflowTables,#hideLinkBorders,#experimental').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
 document.querySelectorAll('input[name=aiStatement]').forEach(el=>el.addEventListener('change',()=>{invalidate();refresh()}));
 $('aiStatementText').addEventListener('input',()=>{invalidate();refresh()});
 
@@ -261,7 +263,7 @@ $('convert').addEventListener('click',async()=>{
  // Yield before scanning so the progress state paints.
  await new Promise(r=>setTimeout(r,30));
  try{
-  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,hideLinkBorders:$('hideLinkBorders').checked,experimental:$('experimental').checked,aiStatement:statementChoice});
+  state.result=convert(state.source.files,state.target.files,$('sourceMain').value,$('targetMain').value,{mode:document.querySelector('input[name=mode]:checked').value,redactLinks:$('redactLinks').checked,withholdAcknowledgments:$('withholdAcknowledgments').checked,fitDisplays:$('fitDisplays').checked,removeSpacing:$('removeSpacing').checked,reflowTables:$('reflowTables').checked,hideLinkBorders:$('hideLinkBorders').checked,experimental:$('experimental').checked,aiStatement:statementChoice});
   const packaged=await makeProjectZip(state.result.files,state.result.report.main);
   state.result.archive=packaged.archive;
   state.result.report.warnings.push(...packaged.warnings);
@@ -303,6 +305,8 @@ function resetAnalysis(){
  text('logStatus','');
  $('logStatus').classList.remove('needs-review');
  show('logCaution',false);
+ show('repairPanel',false);
+ text('repairStatus','');
  $('analyzeLog').disabled=!$('logText').value.trim();
  show('clearLog',!!$('logText').value);
 }
@@ -329,6 +333,7 @@ function analyzeCurrentLog(){
   $('logStatus').classList.toggle('needs-review',!!(log.errors||log.warnings));
   renderFindings('logIssues',log.issues,log.omitted);
   show('logCaution');
+  show('repairPanel',!!fontRepair(state.result.files,state.result.report.main,log));
  }catch(e){logError(e.message);}
 }
 $('logText').addEventListener('input',()=>{
@@ -353,4 +358,20 @@ $('logInput').addEventListener('change',async e=>{
   $('logText').value=raw;
   analyzeCurrentLog();
  }catch{if(revision===logRevision)logError('Unable to read this log. Try pasting its text.');}
+});
+
+$('repairZip').addEventListener('click',async()=>{
+ const result=state.result,revision=logRevision;
+ if(!result?.report.log)return;
+ const files=fontRepair(result.files,result.report.main,result.report.log);
+ if(!files)return;
+ $('repairZip').disabled=true;
+ try{
+  const {archive}=await makeProjectZip(files,result.report.main);
+  if(revision!==logRevision||state.result!==result)return;
+  download(archive,'converted-font-fallback.zip');
+  text('repairStatus','Copy prepared. Recompile it and inspect the line breaks. The conversion report describes the original output.');
+ }catch(e){
+  if(revision===logRevision&&state.result===result)text('repairStatus',e.message);
+ }finally{$('repairZip').disabled=false;}
 });

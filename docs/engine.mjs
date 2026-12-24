@@ -1,5 +1,5 @@
-import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.3.0';
-import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.3.0';
+import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.4.0';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.4.0';
 
 const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
@@ -11,7 +11,7 @@ const FIG_EXT=['.pdf','.png','.jpg','.jpeg','.eps','.svg','.tif','.tiff','.bmp',
 const SUP_EXT=/\.(?:sty|cls|bst|def|clo|cfg|fd|bbx|cbx)$/i;
 const CITE=/^(?:[A-Za-z]*cite[A-Za-z]*|nocite)$/i;
 const REF=/^(?:ref|pageref|eqref|autoref|cref|Cref|vref|nameref|cpageref)$/;
-const EXCLUDED_CITE=new Set(['citestyle','citesetup','citename']);
+const EXCLUDED_CITE=new Set(['citestyle','setcitestyle','citesetup','citename']);
 const norm=x=>x.replace(/\\\s+/g,' ').trim();
 const basename=x=>x.split('/').pop();
 const dirname=x=>x.includes('/')?x.slice(0,x.lastIndexOf('/')):'';
@@ -182,16 +182,42 @@ function locations(file,raw){
   return {file,line};
  };
 }
+// arXiv exports can contain a rendered bibliography without the database.
+// Only accept a literal job-name companion with a complete classic list.
+function companionBibliography(files,main,citations){
+ const path=main.replace(/\.(?:tex|ltx)$/i,'.bbl');
+ if(path===main||!files.has(path)||!/^[\w.-]+$/.test(basename(path)))return null;
+ const raw=scanMask(decode(files.get(path)));
+ if(!/^\s*\\begin\s*\{thebibliography\}\s*\{[^{}]*\}[\s\S]*\\end\s*\{thebibliography\}\s*$/.test(raw))return null;
+ // Permit only the standard natbib URL style probe, not arbitrary constructed commands.
+ const checked=raw.replace(/^\\expandafter\\ifx\\csname urlstyle\\endcsname\\relax[ \t]*$/gm,'');
+ if(/\\(?:input|include|openin|openout|read|write|immediate|directlua|special|catcode|csname|usepackage|documentclass|bibliography|endinput)\b/.test(checked))return null;
+ if(find(raw,'begin').filter(c=>c.args[0]==='thebibliography').length!==1)return null;
+ const keys=new Set(find(raw,'bibitem').map(c=>c.args[0]?.trim()).filter(Boolean));
+ if(!keys.size||Object.keys(citations).some(k=>k!=='*'&&!keys.has(k)))return null;
+ return path;
+}
 function inventory(files,main,diagnostics=null){
+ let companion=null;
+ const databases=[];
  const visited=new Set(),active=new Set(),needed=new Set(),warnings=[],missing=[],figures=[],labels=Object.create(null),refs=Object.create(null),citations=Object.create(null),headings=[],equations=[],tabularCells=[],envs={};
- let graphicDirs=[];
+ let graphicDirs=[],emptyCut=false;
  const inc=(m,k)=>{m[k]=(m[k]||0)+1;};
  function visit(path,from){
   if(active.has(path)){diagnostics?.cycle(path,from);warnings.push('Input cycle: '+path);return;}
   if(visited.has(path))return;visited.add(path);needed.add(path);active.add(path);
   const raw=decode(files.get(path)),cs=cmds(raw,{href:2,import:2,subimport:2,inputminted:2});
   const locate=locations(path,raw);
+  let cutEnd=0;
   for(const c of cs){
+   // Only ignore references inside \cut after seeing a literal empty
+   // definition in this file or an earlier input. Keep the source intact.
+   if(c.start<cutEnd&&(CITE.test(c.name)||REF.test(c.name)||c.name==='label'))continue;
+   if(['newcommand','renewcommand','def','let'].includes(c.name)&&
+      /^\\(?:newcommand|renewcommand|def|let)\*?\s*\{?\s*\\cut\b/.test(raw.slice(c.start,c.start+80))){
+    emptyCut=/^\\(?:newcommand|renewcommand)\*?\s*\{\\cut\}\s*\[1\]\s*\{\s*\}/.test(raw.slice(c.start,c.start+100));
+   }
+   if(c.name==='cut'&&emptyCut&&c.args.length){cutEnd=Math.max(cutEnd,c.end);continue;}
    const at=diagnostics&&locate(c.start);
    diagnostics?.command(c,at);
    const missingFile=message=>{missing.push(message);diagnostics?.missing(message.slice(path.length+2),at);};
@@ -203,7 +229,7 @@ function inventory(files,main,diagnostics=null){
    }else if(c.name==='includegraphics'){
     const k=resolve(files,a,path,main,FIG_EXT,graphicDirs);if(k){needed.add(k);figures.push(k);}else missingFile(path+': graphic '+a);
    }else if(['bibliography','addbibresource'].includes(c.name)){
-    for(const item of a.split(',')){const k=resolve(files,item,path,main,['.bib']);if(k)needed.add(k);else missingFile(path+': bibliography '+item);}
+    databases.push({path,at,c,a});
    }else if(['lstinputlisting','verbatiminput','inputminted'].includes(c.name)){
     const target=c.name==='inputminted'?c.args[1]:a,k=resolve(files,target||'',path,main);if(k)needed.add(k);else missingFile(path+': file '+target);
    }else if(['usepackage','RequirePackage','documentclass','LoadClass','bibliographystyle'].includes(c.name)){
@@ -212,7 +238,7 @@ function inventory(files,main,diagnostics=null){
    }else if(['import','subimport','subfileinclude','input@path','includeonly','externaldocument'].includes(c.name))warnings.push('Review package-specific dependency \\'+c.name+' in '+path);
    else if(c.name==='label')inc(labels,a);
    else if(REF.test(c.name))a.split(',').forEach(k=>{inc(refs,k.trim());diagnostics?.use('label',k.trim(),at);});
-   else if(CITE.test(c.name)&&!EXCLUDED_CITE.has(c.name))a.split(',').forEach(k=>{inc(citations,k.trim());diagnostics?.use('citation',k.trim(),at);});
+   else if(CITE.test(c.name)&&!EXCLUDED_CITE.has(c.name))a.split(',').forEach(k=>{if(/^#[1-9]$/.test(k.trim()))return;inc(citations,k.trim());diagnostics?.use('citation',k.trim(),at);});
    else if(['section','subsection','subsubsection','paragraph','chapter'].includes(c.name))headings.push(compact(a));
    else if(c.name==='begin')inc(envs,a.replace(/\*$/,''));
   }
@@ -244,25 +270,53 @@ function inventory(files,main,diagnostics=null){
   }
  }
  visit(main);
- const bibkeys=new Set();
+ for(const {path,at,c,a} of databases){
+  const items=a.split(',');
+  const resolved=items.map(item=>resolve(files,item,path,main,['.bib']));
+  if(databases.length===1&&path===main&&c.name==='bibliography'&&
+     items.every(x=>/^[\w./-]+$/.test(x.trim()))&&resolved.every(k=>!k)&&
+     !envs.thebibliography&&!Array.from(files.keys()).some(k=>/\.bib$/i.test(k))){
+   companion=companionBibliography(files,main,citations);
+   if(companion){needed.add(companion);continue;}
+  }
+  resolved.forEach((key,i)=>{
+   if(key)needed.add(key);
+   else{const msg='bibliography '+items[i];missing.push(path+': '+msg);diagnostics?.missing(msg,at);}
+  });
+ }
+ const bibkeys=new Set(),databaseKeys=new Map();
+ for(const k of needed)if(/\.bbl$/i.test(k)){
+  const raw=decode(files.get(k)),locate=locations(k,raw);
+  for(const c of find(raw,'bibitem'))if(c.args[0]){
+   const key=c.args[0].trim();bibkeys.add(key);diagnostics?.bib(key,locate(c.start));
+  }
+ }
  for(const k of needed)if(/\.bib$/i.test(k)){
-  const raw=decode(files.get(k)),locate=locations(k,raw);for(const m of raw.matchAll(/@([A-Za-z]+)\s*[({]\s*([^,\s{}()]+)\s*,/g))if(!['string','comment','preamble'].includes(m[1].toLowerCase())){bibkeys.add(m[2]);diagnostics?.bib(m[2],locate(m.index));}
+  const raw=decode(files.get(k)),locate=locations(k,raw);for(const m of raw.matchAll(/@([A-Za-z]+)\s*[({]\s*([^,\s{}()]+)\s*,/g))if(!['string','comment','preamble'].includes(m[1].toLowerCase())){bibkeys.add(m[2]);databaseKeys.set(m[2].toLowerCase(),m[2]);diagnostics?.bib(m[2],locate(m.index));}
  }
  // Inline bibliography entries are also supported.
  for(const k of visited)for(const c of find(decode(files.get(k)),'bibitem'))if(c.args[0])bibkeys.add(c.args[0].trim());
- return {visited,needed,missing:[...new Set(missing)],warnings:[...new Set(warnings)],figures,labels,refs,citations,headings,equations,tabularCells,envs,bibkeys,undefinedRefs:Object.keys(refs).filter(k=>!(k in labels)),undefinedCites:Object.keys(citations).filter(k=>k!=='*'&&!bibkeys.has(k)),duplicateLabels:Object.keys(labels).filter(k=>labels[k]>1)};
+ return {visited,needed,companion,databaseKeys,missing:[...new Set(missing)],warnings:[...new Set(warnings)],figures,labels,refs,citations,headings,equations,tabularCells,envs,bibkeys,undefinedRefs:Object.keys(refs).filter(k=>!(k in labels)),undefinedCites:Object.keys(citations).filter(k=>k!=='*'&&!bibkeys.has(k)),duplicateLabels:Object.keys(labels).filter(k=>labels[k]>1)};
 }
 function stripPreamble(pre,source,sourceMain,targetPkgNames,targetFamily,notes,opts,unused=new Set()){
  const list=[];const tokens=cmds(pre,{markboth:2,IEEEPARstart:2,href:2});
  const packageNames=new Set(targetPkgNames);
  const sourceFamily=docInfo(decode(source.get(sourceMain)))?.family;
+ for(const m of scanMask(pre).matchAll(/\\newcommand\s*\{\\theHalgorithm\}\s*\{\\arabic\{algorithm\}\}/g)){
+  list.push({start:m.index,end:m.index+'\\newcommand'.length,value:'\\providecommand'});
+  notes.push('Kept the source algorithm hyperlink counter only when the target has no definition.');
+ }
  for(const c of tokens){
   if(['documentclass','title','author','date','markboth','maketitle','IEEEpubid','IEEEpubidadjcol','iclrfinalcopy','nipsfinalcopy','neuripsfinalcopy','hypersetup'].includes(c.name)){list.push({...c,value:''});continue;}
   if(opts.mode==='anonymous'&&(['affiliation','affil','email','address','institute','thanks','authorrunning','titlerunning'].includes(c.name)||opts.universal&&['authors','authorinfo','correspondingauthor','ead','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','shortauthors','authornote','authornotemark','additionalaffiliation'].includes(c.name))){list.push({...c,value:''});continue;}
+  if(sourceFamily==='CVPR'&&targetFamily!=='CVPR'&&c.name==='cvprfinalcopy'&&
+     !pre.slice(pre.lastIndexOf('\n',c.start-1)+1,c.start).trim()){
+   list.push({start:c.start,end:c.nameEnd,value:''});notes.push('Removed the source CVPR final-copy switch.');continue;
+  }
   if(sourceFamily==='ACM'&&targetFamily!=='ACM'&&['setcopyright','settopmatter'].includes(c.name)){list.push({...c,value:''});notes.push('Removed source ACM publication-layout command '+c.name+'.');continue;}
   if(c.name==='usepackage'){
    const names=(c.args[0]||'').split(',').map(n=>n.trim()).filter(Boolean);
-   const kept=names.filter(n=>!packageNames.has(n)&&!VENUE_STYLE.test(n)&&!unused.has(n)&&!(sourceFamily==='Springer LNCS'&&targetFamily!=='Springer LNCS'&&['newtxtext','newtxmath'].includes(n))&&!(FORMATTING.has(n))&&!((['ICLR','NeurIPS','CVPR','Elsevier','Springer Nature','ACM'].includes(targetFamily)||/^ICML\d{4}$/.test(targetFamily)||opts.universal&&opts.targetProfile.citations==='standard')&&n==='natbib'));
+   const kept=names.filter(n=>!packageNames.has(n)&&!VENUE_STYLE.test(n)&&!unused.has(n)&&!(sourceFamily==='Springer LNCS'&&targetFamily!=='Springer LNCS'&&['newtxtext','newtxmath'].includes(n))&&!(FORMATTING.has(n))&&!((['ICLR','NeurIPS','CVPR','Elsevier','Springer Nature','ACM'].includes(targetFamily)||/^ICML\d{4}$/.test(targetFamily)||opts.universal&&!opts.keepNatbib&&opts.targetProfile.citations==='standard')&&n==='natbib'));
    for(const n of kept)packageNames.add(n);
    // acmart selects its math fonts at compile time. On installations
    // without newtxmath the same source still needs the AMS fallback.
@@ -427,9 +481,190 @@ export function validateAIStatement(text){
  if(/\\(?:documentclass|usepackage|RequirePackage|maketitle)\b|\\(?:begin|end)\s*\{document\}/.test(scanMask(text)))return 'Enter only the statement section, not a LaTeX preamble or complete document.';
  return '';
 }
+// Withhold only self-contained, plain-text acknowledgments. An unsupported
+// block must remain visible to the author for review rather than lose data.
+const REVIEW_HEADING=/^(?:acknowledg(?:e)?ments?|funding(?: statement)?)$/i;
+const REVIEW_ENV=/^(?:acks?|acknowledg(?:e)?ments?|funding)$/i;
+function reviewText(text,opts,fragment=false){
+ if(opts.mode!=='anonymous')return text;
+ const masked=scanMask(text),tokens=cmds(text),edits=[];
+ const stop=new Set(['section','subsection','subsubsection','chapter','paragraph','subparagraph','bibliography','bibliographystyle','printbibliography','appendix','pagebreak','newpage','clearpage','end','begin','input','include']);
+ const simple=part=>{
+  const m=scanMask(part);
+  return !/[$]|\\(?:[([)]|verb\b)|\\begin\s*\{/.test(part)&&
+    !/\\(?!vspace\b|smallskip\b|medskip\b|bigskip\b|emph\b|text(?:bf|it|tt|normal)\b|url\b|href\b|footnote\b|[%&_$#~{}\\ ])[A-Za-z@]/.test(m)&&
+    !/(?:^|\n)\s*\\(?:if|else|fi|end|begin)\b/.test(m)&&
+    group('{'+m+'}',0)?.end===m.length+2;
+ };
+ function withhold(a,b,content,value){
+  if(!opts.withholdAcknowledgments||!simple(content)||/\\(?:begin|end)\s*\{(?:verbatim\*?|minted|Verbatim|lstlisting)\}|\\verb\*?[^a-zA-Z]/.test(content)){opts.reviewPending=true;return;}
+  edits.push({start:a,end:b,value});opts.withheld++;
+ }
+ let depth=0,at=0,until=0;
+ for(let i=0;i<tokens.length;i++){
+  const c=tokens[i];
+  while(at<c.start){
+   const char=masked[at++];
+   if(char==='\\')at++;
+   else if(char==='{')depth++;
+   else if(char==='}')depth--;
+  }
+  if(depth||c.start<until)continue;
+  const arg=c.args[0]?.trim()||'';
+  if(['pdfinfo','pdfauthor','pdfsubject','pdfcreator','pdfkeywords','pdfproducer','authorrunning','shortauthors','shortauthor','authornote','authormark','pdfcontact'].includes(c.name)&&c.args.length){
+   edits.push({...c,value:''});opts.privateFields++;continue;
+  }
+  if(c.name==='pdfextension'&&/^\s*info\b/.test(masked.slice(c.nameEnd))){
+   const m=masked.slice(c.nameEnd).match(/^\s*info\s*/);
+   const g=group(masked,c.nameEnd+m[0].length);
+   if(g){edits.push({start:c.start,end:g.end,value:''});opts.privateFields++;}
+   continue;
+  }
+  if(['newcommand','renewcommand','providecommand'].includes(c.name)&&/^\\(?:authorname|authornames|authorshort|shortauthor|authorEmail|authoremail|authoraffiliation|authororcid|correspondingemail|authoraddress|AuthorName|AuthorEmail)$/.test(arg)){
+   const g=group(masked,c.end);
+   if(g){edits.push({start:g.start,end:g.end,value:'{Anonymous}'});opts.privateFields++;}
+   continue;
+  }
+  if(c.name==='begin'&&REVIEW_ENV.test(arg)){
+   const end=tokens.slice(i+1).find(x=>x.name==='end'&&x.args[0]===arg);
+   if(!end){opts.reviewPending=true;continue;}
+   until=end.end;
+   withhold(c.start,until,text.slice(c.end,end.start),'\\par\n');
+  }else if(['acknowledgments','acknowledgements','acknowledgment','acknowledgement','funding'].includes(c.name)&&c.args.length){
+   withhold(c.start,c.end,arg,'');until=c.end;
+  }else if(['section','subsection','subsubsection','paragraph','chapter'].includes(c.name)&&REVIEW_HEADING.test(arg)){
+   const boundary=tokens.slice(i+1).find(x=>x.start>=c.end&&stop.has(x.name));
+   const end=boundary?.start??text.length;
+   const content=text.slice(c.end,end);
+   if(!scanMask(content).trim()||boundary&&['include','input'].includes(boundary.name)&&boundary.args[0]!==opts.referencePath){
+    opts.reviewPending=true;continue;
+   }
+   until=end;
+   // A run-in heading only owns its own paragraph.
+   const split=c.name==='paragraph'?content.search(/\n[ \t]*\n/):-1;
+   if(split>=0&&content.slice(split).trim()){opts.reviewPending=true;continue;}
+   const marker=c.star||c.name==='paragraph'?'\\par\n':'\\'+c.name+'{Withheld for review}\n';
+   withhold(c.start,end,content,marker);
+  }
+ }
+ if(fragment&&opts.ackFragment&&opts.withholdAcknowledgments&&!edits.length&&/\b(?:thank\w*|grateful|grant|funded|supported|support|funding)\b/i.test(masked)){
+  if(simple(text)){opts.withheld++;return '\\par\n';}
+  opts.reviewPending=true;
+ }
+ return edit(text,edits);
+}
+
+function fitConferenceLayout(text,opts,notes){
+ const {family,className,twoColumn}=opts.targetProfile;
+ if(!['Article','ICLR'].includes(family)||className!=='article')return text;
+ const mask=scanMask(text),edits=[];
+ if(opts.reflowTables&&twoColumn){
+  // A full quad before a fixed algorithm comment can exceed a narrow column.
+  for(const m of mask.matchAll(/\\begin\{algorithmic\}[\s\S]*?\\end\{algorithmic\}/g)){
+   for(const t of m[0].matchAll(/\\quad[ \t]*(?=\\begin\{tabular\}\[t\]\{@\{\}l\}\s*\\COMMENT\b)/g)){
+    const a=m.index+t.index;edits.push({start:a,end:a+t[0].length,value:'\\,'});
+   }
+  }
+ }else if(opts.reflowTables&&opts.sourceProfile.family==='NeurIPS'){
+  for(const m of mask.matchAll(/\\begin\{tabulary\}\{\\linewidth\}\{[LCR|]+\}[\s\S]*?\\end\{tabulary\}/g)){
+   if((m[0].split('}')[2].match(/[LCR]/g)||[]).length<7||/\\(?:tabcolsep|setlength|footnote)\b/.test(m[0]))continue;
+   edits.push({start:m.index,end:m.index,value:'\\begingroup\\setlength{\\tabcolsep}{2.5pt}'},
+    {start:m.index+m[0].length,end:m.index+m[0].length,value:'\\endgroup'});
+  }
+  for(const c of find(text,'mbox')){
+   const images=find(c.raw,'includegraphics');
+   if(images.length!==3||find(c.raw,'subfigure').length!==3||images.some(x=>x.opts[0]!=='width=0.33\\columnwidth'))continue;
+   for(const image of images){
+    const a=c.start+image.start;
+    edits.push({start:a,end:a+image.raw.length,value:image.raw.replace('0.33\\columnwidth','0.317\\columnwidth')});
+   }
+  }
+ }
+ if(edits.length)notes.push('Adjusted spacing in dense tables, grouped subfigures or algorithm comments. Verify widths in the PDF.');
+ let result=edit(text,edits);
+ if(twoColumn||!opts.fitDisplays||!opts.alignAlias)return result;
+ // Only adapt a known alias for amsmath align. Keep both matrix bodies,
+ // all labels and the original number of numbered rows.
+ const changes=[];
+ for(const m of scanMask(result).matchAll(/^\\bea[ \t]*\n[\s\S]*?^\\eea\b/gm)){
+  const block=m[0];
+  if(/\\(?:intertext|tag|begin\{(?:split|aligned)|bea\b(?![ \t]*\n))/.test(block))continue;
+  const pair=block.match(/^(\\bea[ \t]*\n[^&\n]+?) = (\\begin\{bmatrix\}.*?\\end\{bmatrix\},)\n\\quad\n(?=[^&\n]+&=[^\n]*\\begin\{bmatrix\})/);
+  if(pair&&pair[0]===result.slice(m.index,m.index+pair[0].length)){
+   changes.push({start:m.index,end:m.index+pair[0].length,value:pair[1]+' &= '+pair[2]+'\\notag\\\\\n'});
+   notes.push('Broke a pair of adjacent matrix expressions across two lines with an unnumbered continuation. Confirm equation numbering.');
+  }else if(family==='Article'&&block.length>=240&&(block.match(/\\vecop\b/g)||[]).length>=2&&
+     (block.match(/\\frac\b/g)||[]).length>=3&&/\\delta(?![a-zA-Z])/.test(block)){
+   changes.push({start:m.index,end:m.index,value:'\\begingroup\\footnotesize\\setlength{\\arraycolsep}{4pt}\n'},
+    {start:m.index+block.length,end:m.index+block.length,value:'\n\\endgroup'});
+   notes.push('Used a locally smaller font for long vector displays. Check equation readability and venue font requirements.');
+  }
+ }
+ return edit(result,changes);
+}
+
 function transformedBody(text,family,opts,notes,removedLinks,main=false){
+ text=fitConferenceLayout(reviewText(text,opts,!main),opts,notes);
  const commands=cmds(text,{markboth:2,IEEEPARstart:2,href:2});
  const edits=[];let keywords='';
+ // Converting both sides of this forwarding definition would make it recursive.
+ for(const m of scanMask(text).matchAll(/\\renewcommand\s*\{\\cite\}\s*\[1\]\s*\{\\citep\s*\{#1\}\s*\}/g)){
+  if(['ICLR','NeurIPS'].includes(family)||opts.universal&&!opts.keepNatbib&&opts.targetProfile.citations==='standard'){
+   edits.push({start:m.index,end:m.index+m[0].length,value:''});
+   notes.push('Removed a source citation alias to prevent recursive citation expansion.');
+  }
+ }
+ if(opts.reflowTables&&opts.sourceProfile.family==='ICLR'&&['Article','ICLR'].includes(family)&&!opts.targetProfile.twoColumn){
+  const mask=scanMask(text);
+  for(const m of mask.matchAll(/^\\fbox\{\s*\\parbox\{\\textwidth\}\s*\{/gm)){
+   edits.push({start:m.index,end:m.index+m[0].length,value:'\\noindent\\fbox{\\parbox{\\dimexpr\\linewidth-2\\fboxsep-2\\fboxrule-1em\\relax}{'});
+  }
+  for(const c of commands){
+   if(c.name!=='includegraphics'||c.opts.length!==1||!/^width\s*=\s*(?:1[3-9]|[2-9]\d)(?:\.\d+)?cm$/.test(c.opts[0]))continue;
+   if(text.slice(text.lastIndexOf('\n',c.start)+1,c.start).trim()||!/^[ \t]*(?:\n|$)/.test(text.slice(c.end)))continue;
+   edits.push({...c,value:c.raw.replace('['+c.opts[0]+']','[width=\\ifdim '+c.opts[0].split('=')[1]+'<\\linewidth '+c.opts[0].split('=')[1]+'\\else\\linewidth\\fi,height=0.70\\textheight,keepaspectratio]')});
+   notes.push('Capped large fixed-width conference figures at the available line width and 70% of the page text height.');
+  }
+ }
+ function fitTabular(a,b){
+  edits.push({start:a,end:a,value:'\\begin{lrbox}{\\OTtablebox}'},
+   {start:b,end:b,value:'\\end{lrbox}\\ifdim\\wd\\OTtablebox>\\linewidth\\resizebox{\\linewidth}{!}{\\usebox{\\OTtablebox}}\\else\\usebox{\\OTtablebox}\\fi'});
+  opts.fitTables=true;
+ }
+ // Only wrap a standalone, single, conventional table. Typeset once so
+ // citation writes and counters are not repeated by a second trial pass.
+ if(opts.reflowTables&&['NeurIPS','ICLR'].includes(opts.sourceProfile.family)&&['Article','ICLR'].includes(family)&&!opts.targetProfile.twoColumn){
+  const mask=scanMask(text);
+  for(const m of mask.matchAll(/\\begin\{table\*?\}[\s\S]*?\\end\{table\*?\}/g)){
+   const part=m[0];
+   if(/\\(?:resizebox|scalebox|footnote|sbox|verb|savebox|adjustbox|input|include)\b|\\begin\{(?:minipage|tabularx|subtable|lrbox)\}/.test(part))continue;
+   const tabs=[...part.matchAll(/\\begin\{tabular\}/g)];
+   if(tabs.length!==1||!/^\\begin\{tabular\}\{[lcr| ]+\}/.test(part.slice(tabs[0].index)))continue;
+   const end=part.indexOf('\\end{tabular}',tabs[0].index);
+   if(end<0)continue;
+   const a=m.index+tabs[0].index,b=m.index+end+'\\end{tabular}'.length;
+   if(text.slice(text.lastIndexOf('\n',a)+1,a).trim()||!/^[ \t]*(?:\n|$)/.test(text.slice(b)))continue;
+   if(/\\(?:label|caption|refstepcounter|stepcounter|tag|begin\{verbatim)/.test(text.slice(a,b)))continue;
+   fitTabular(a,b);
+  }
+  // A newline between two half-width minipages adds interword space.
+  for(const m of mask.matchAll(/\\begin\{minipage\}(?:\[[tbc]\])?\{0?\.5\\textwidth\}[\s\S]*?\\end\{minipage\}([ \t]*\n[ \t]*)\\begin\{minipage\}(?:\[[tbc]\])?\{0?\.5\\textwidth\}/g)){
+   const a=m.index+m[0].lastIndexOf('\\begin{minipage}')-m[1].length;
+   if(/^\s+$/.test(text.slice(a,a+m[1].length)))edits.push({start:a,end:a+m[1].length,value:'%\n'});
+  }
+ }
+ if(opts.reflowTables&&opts.sourceProfile.family==='Article'&&['Article','ICLR'].includes(family)){
+  // Legacy architecture diagrams often use a wide tabular inside a figure.
+  const mask=scanMask(text);
+  for(const m of mask.matchAll(/\\begin\{figure\*\}[\s\S]*?\\end\{figure\*\}/g)){
+   const part=m[0],tabs=[...part.matchAll(/\\begin\{tabular\}/g)];
+   if(tabs.length!==1||/\\(?:resizebox|scalebox|includegraphics|savebox|adjustbox|input|include)\b/.test(part))continue;
+   const tab=envBlock(part,'tabular');
+   if(!tab||!/^\\begin\{tabular\}(?:\[[Hctb]\])?\{@\{\}[|lcr ]{8,}\}/.test(part.slice(tab.start))||/\\(?:label|caption|footnote|verb|stepcounter|refstepcounter)\b/.test(tab.body))continue;
+   const a=m.index+tab.start,b=m.index+tab.end;
+   fitTabular(a,b);
+  }
+ }
  if(opts.prefixedSections?.size){
   const mask=scanMask(text);
   for(const c of commands){
@@ -464,9 +699,51 @@ function transformedBody(text,family,opts,notes,removedLinks,main=false){
    notes.push('Applied the ICML small type size locally to a wide verbatim block. Literal text is unchanged.');
   }
  }
+ // A fixed paragraph column can overflow internally even when the entire
+ // table is resized. Only center unbreakable identifiers at natural width
+ // when the source defines the simple centered point-width column below.
+ if(opts.reflowTables&&opts.sourceProfile.family==='CVPR'&&family==='ICLR'){
+  const mask=scanMask(text);
+  const definitions=[...mask.matchAll(/\\(?:new|renew)columntype\{x\}[^\n]*/g)];
+  if(definitions.length&&definitions.every(m=>m[0].trim()==='\\newcolumntype{x}[1]{>{\\centering}p{#1pt}}')){
+   for(const box of cmds(text,{resizebox:3})){
+    if(box.name!=='resizebox'||box.start<definitions[0].index||box.args[0]!=='\\linewidth'||box.args[1]!=='!'||!box.args[2])continue;
+    const inner=box.args[2];
+    const match=/^\s*\\begin\{tabular\}\{((?:[lcry|]|x\{\d{1,3}\})+)\}([\s\S]*?)\\end\{tabular\}\s*$/.exec(inner);
+    if(!match||/\\(?:begin|end|multicolumn|multirow)\b/.test(match[2]))continue;
+    const columns=match[1].match(/[lcry]|x\{\d+\}/g);
+    if(!columns||columns.length>64)continue;
+    const rows=tableRows(match[2],columns.length);
+    if(!rows||rows.length<2)continue;
+    let i=0;
+    const spec=match[1].replace(/[lcry]|x\{(\d+)\}/g,(col,width)=>{
+     const j=i++;
+     if(!width||!rows.every(r=>/^[A-Za-z0-9+.-]{1,30}$/.test(r[j])))return col;
+     return rows.some(r=>r[j].length*5>Number(width))?'c':col;
+    });
+    if(spec!==match[1]){
+     const a=box.end-1-inner.length+inner.indexOf(match[1]);
+     edits.push({start:a,end:a+match[1].length,value:spec});
+     notes.push('Allowed short identifiers in a resized table to use their natural centered width. Check the final font size.');
+    }
+   }
+  }
+ }
  // A full-width graphic or table in an ordinary two-column float
  // overlays the adjacent column. Change only the matched outer pair.
  const twoColumns=opts.targetProfile.twoColumn;
+ const boundedFigures=new Set();
+ if(opts.sourceProfile.family==='CVPR'&&['ICLR','Article'].includes(family)){
+  let figure=null;
+  for(const c of commands){
+   if(c.name==='begin'&&/^figure\*?$/.test(c.args[0]))figure=[];
+   else if(figure&&c.name==='includegraphics')figure.push(c);
+   else if(figure&&c.name==='end'&&/^figure\*?$/.test(c.args[0])){
+    if(figure.length===1)boundedFigures.add(figure[0]);
+    figure=null;
+   }
+  }
+ }
  if(twoColumns){
   let open=null;
   for(const c of commands){
@@ -492,17 +769,29 @@ function transformedBody(text,family,opts,notes,removedLinks,main=false){
    edits.push({...c,value:''});continue;
   }
   if(opts.mode==='anonymous'&&(['affiliation','affil','email','address','institute','thanks','authorrunning','titlerunning'].includes(c.name)||opts.universal&&['authors','authorinfo','correspondingauthor','ead','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','shortauthors','authornote','authornotemark','additionalaffiliation'].includes(c.name))){edits.push({...c,value:''});continue;}
+  if(main&&opts.companion&&c.name==='bibliography'){
+   edits.push({...c,value:'\\input{'+basename(opts.referencePath)+'}'});continue;
+  }
+  if(boundedFigures.has(c)&&c.opts.length===1&&/^width\s*=\s*1(?:\.0+)?\\linewidth$/.test(c.opts[0].trim())){
+   edits.push({...c,value:c.raw.replace(']',',height=0.68\\textheight,keepaspectratio]')});
+   notes.push('Bound full-line CVPR graphics to 68% of the text height to leave room for captions. Aspect ratios are preserved.');
+  }
   if(c.name==='IEEEPARstart'&&c.args.length===2){edits.push({...c,value:c.args.join('')});continue;}
   if(!twoColumns&&(c.name==='begin'||c.name==='end')&&['figure*','table*'].includes(c.args[0])){
    // Preserve any placement argument after the mandatory environment name.
    edits.push({...c,value:c.raw.replace(/\{(figure|table)\*\}/,'{$1}')});continue;
   }
-  if(opts.universal&&opts.targetProfile.citations==='standard'&&['citep','citet'].includes(c.name)){edits.push({start:c.start,end:c.nameEnd,value:'\\cite'});continue;}
+  if(opts.universal&&!opts.keepNatbib&&opts.targetProfile.citations==='standard'&&['citep','citet'].includes(c.name)){edits.push({start:c.start,end:c.nameEnd,value:'\\cite'});continue;}
   if(['ICLR','NeurIPS'].includes(family)&&c.name==='cite'){edits.push({start:c.start,end:c.nameEnd,value:'\\citep'+(c.star?'*':'')});continue;}
   if(opts.mode==='anonymous'&&opts.redactLinks&&['url','href'].includes(c.name)&&c.args[0]&&/(?:github\.com|gitlab\.com|bitbucket\.org)\//i.test(c.args[0])){
    removedLinks.push(c.args[0]);edits.push({...c,value:c.name==='href'&&c.args[1]?c.args[1]+' (repository link withheld for review)':'\\textit{[repository link withheld for review]}'});
   }
-  if(c.name==='vspace'&&opts.removeSpacing){edits.push({...c,value:''});}
+  if(c.name==='vspace'&&opts.removeSpacing){
+   // Leaving a blank line inside a moving argument creates a paragraph.
+   const inside=commands.some(x=>x.name==='caption'&&x.start<c.start&&x.end>=c.end);
+   const newline=inside&&/^[ \t]*$/.test(text.slice(text.lastIndexOf('\n',c.start)+1,c.start))&&text.slice(c.end).match(/^[ \t]*\r?\n/);
+   edits.push({...c,end:c.end+(newline?newline[0].length:0),value:''});
+  }
  }
  for(const name of ['IEEEkeywords']){
   const block=envBlock(text,name);
@@ -511,6 +800,57 @@ function transformedBody(text,family,opts,notes,removedLinks,main=false){
  const result=edit(text,edits);
  return (opts.mode==='anonymous'?commentMask(result,true):result)+(keywords?'\n% Original keywords: '+keywords+'\n':'');
 }
+// Preserve offsets and stream lengths. Only accept classic, single-revision
+// cross-reference tables and literal, uncompressed metadata objects.
+// Never run replacements across arbitrary PDF content or compressed data.
+function reviewPdf(bytes){
+ if(bytes.length>16*1024*1024||bytes.length<64)return bytes;
+ const s=new TextDecoder('latin1').decode(bytes);
+ if(!s.startsWith('%PDF-')||/\/(?:Encrypt|ByteRange|Prev|XRefStm|ObjStm)\b/.test(s))return bytes;
+ const anchor=/startxref\s+(\d+)\s+%%EOF\s*$/.exec(s);
+ if(!anchor||s.indexOf('startxref')!==anchor.index)return bytes;
+ const pos=Number(anchor[1]),head=/^xref\s+0\s+(\d+)\s*\r?\n/.exec(s.slice(pos,pos+70));
+ if(!head||+head[1]>100000)return bytes;
+ const end=pos+head[0].length+20*Number(head[1]),tail=s.slice(end,anchor.index);
+ if(!/^\s*trailer\s*<<[^]*>>\s*$/.test(tail))return bytes;
+ function object(id){
+  if(!id||id>=+head[1])return null;
+  const off=pos+head[0].length+id*20,entry=s.slice(off,off+20);
+  if(!/^\d{10} 00000 n\s+$/.test(entry))return null;
+  const start=Number(entry.slice(0,10)),tag=id+' 0 obj';
+  if(start>=pos||!s.startsWith(tag,start))return null;
+  return start+tag.length;
+ }
+ const info=object(Number(/\/Info\s+(\d+)\s+0\s+R\b/.exec(tail)?.[1]));
+ const root=object(Number(/\/Root\s+(\d+)\s+0\s+R\b/.exec(tail)?.[1]));
+ if(!root)return bytes;
+ const ranges=[],path=/\/(?:home|Users)\/|[A-Za-z]:[\\/]+Users[\\/]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/i;
+ if(info){
+  const dict=/^\s*<<\s*(?:\/\w+\s*\((?:\\[\s\S]|[^\\()])*\)\s*)*>>\s*endobj\b/.exec(s.slice(info,info+32768))?.[0];
+  if(!dict)return bytes;
+  for(const m of dict.matchAll(/\/(\w+)\s*\(((?:\\[\s\S]|[^\\()])*)\)/g)){
+   if(m[1]==='Author'||(['Title','Subject','Creator','Keywords'].includes(m[1])&&path.test(m[2])))ranges.push([info+m.index,info+m.index+m[0].length]);
+  }
+ }
+ const catalog=s.slice(root,root+32768).split('endobj')[0];
+ const ref=/\/Metadata\s+(\d+)\s+0\s+R\b/.exec(catalog);
+ if(ref){
+  const obj=object(Number(ref[1]));
+  if(!obj)return bytes;
+  const stream=/^\s*<<\s*\/Type\s*\/Metadata\s*\/Subtype\s*\/XML\s*\/Length\s+(\d+)\s*>>\s*stream\r?\n/.exec(s.slice(obj,obj+256));
+  if(!stream||+stream[1]>1024*1024)return bytes;
+  const a=obj+stream[0].length,b=a+Number(stream[1]),xml=s.slice(a,b);
+  if(!/^\s*endstream\s*endobj\b/.test(s.slice(b,b+60))||!xml.includes('<x:xmpmeta')||xml.includes('\0'))return bytes;
+  for(const m of xml.matchAll(/<dc:(creator|title|description)(?:\s[^>]*)?>[\s\S]*?<\/dc:\1>/g)){
+   if(m[1]==='creator'||path.test(m[0]))ranges.push([a+m.index,a+m.index+m[0].length]);
+  }
+ }
+ if(!ranges.length)return bytes;
+ const copy=new Uint8Array(bytes);
+ for(const [a,b] of ranges)copy.fill(32,a,b);
+ return copy;
+}
+
 function safePng(b){
  if(b.length<8||b[0]!==137||b[1]!==80)return b;
  const parts=[b.slice(0,8)];let pos=8,total=8,changed=false;
@@ -780,7 +1120,12 @@ function authorModel(d){
   }
  }
  for(const token of tokens){
-  const text=withoutComments(token.args[0]||'');
+  let text=withoutComments(token.args[0]||'');
+  if(/^sig-alternate(?:-|$)/.test(d.className)){
+   text=text.replace(/\\\\(?=\\(?:affaddr|alignauthor|titlenote)\b)/g,'\\\\ ').replace(/\\alignauthor\b/g,' ').trim();
+   text=edit(text,find(text,'affaddr').map(c=>({...c,value:c.args[0]||''})));
+   text=edit(text,find(text,'titlenote').map(c=>({...c,value:'\\thanks{'+(c.args[0]||'')+'}'})));
+  }
   // Standard IEEE conference blocks have nested author and address groups.
   const ieeeNames=find(text,'IEEEauthorblockN'),ieeeAff=find(text,'IEEEauthorblockA');
   if(ieeeNames.length){
@@ -854,6 +1199,14 @@ function extractUniversal(d){
  }
  for(const form of [abs,kw])if(form)edits[form.placement].push({...form.block,value:''});
  const meta=authorModel(d);
+ if(/^sig-alternate(?:-|$)/.test(d.className)){
+  const xml=envBlock(d.body,'CCSXML');
+  if(xml)edits.body.push({...xml,value:'% '+d.body.slice(xml.start,xml.end).replace(/\n/g,'\n% ')+'\n'});
+  for(const c of cmds(d.body)){
+   if(['numberofauthors','printccsdesc'].includes(c.name))edits.body.push({...c,value:''});
+   if(c.name==='ccsdesc'&&c.args.length)edits.body.push({...c,value:'\\par\\noindent\\textbf{CCS:} '+c.args[0]+'\\par'});
+  }
+ }
  if(/^ICML\d{4}$/.test(d.family)){
   if(d.titleCommand!=='icmltitle')throw Error('ICML source does not expose a literal ICML title. Select the actual main document.');
   const wide=find(d.body,'twocolumn').find(c=>c.opts.length&&/\\icmltitle\b/.test(scanMask(c.opts[0])));
@@ -1090,7 +1443,7 @@ function renderUniversalHeader(sourceMeta,title,abstract,keywords,p,opts,warning
  return {pre:pre.filter(Boolean),body:body.filter(Boolean).join('\n')+'\n'};
 }
 export function convert(source,target,sourceMain,targetMain,options={}){
- const opts={mode:'anonymous',redactLinks:true,removeSpacing:true,reflowTables:true,hideLinkBorders:true,...options};
+ const opts={mode:'anonymous',redactLinks:true,withholdAcknowledgments:true,fitDisplays:true,removeSpacing:true,reflowTables:true,hideLinkBorders:true,...options};
  const raw=decode(source.get(sourceMain)),tpl=decode(target.get(targetMain)),si=docInfo(raw),ti=docInfo(tpl);
  if(!si||!ti)throw Error('Select valid source and template main documents.');
  const plan=inspectConversionPlan(source,target,sourceMain,targetMain);
@@ -1099,10 +1452,27 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  opts.targetProfile=plan.target;
  opts.sourceProfile=plan.source;
  opts.sourcePre=si.pre;
+ opts.withheld=0;opts.privateFields=0;opts.reviewPending=false;opts.ackFragment=false;
  if(/^ICML\d{4}$/.test(ti.family)&&plan.target.layout!=='icml-twocolumn')throw Error('Unsupported ICML target header. Select the official ICML example containing the full-width author block.');
+ if(/\\includepdf\b/.test(scanMask(si.body))&&!/\\(?:section|maketitle|input|include|chapter)\b/.test(scanMask(si.body)))throw Error('This document embeds a finished PDF. Upload the editable LaTeX manuscript and dependencies to convert it.');
  if(!si.title)throw Error('No literal \\title{...} was detected in the source. Choose the correct main file.');
  const notes=[],warnings=[],removedLinks=[];
  const original=inventory(source,sourceMain);
+ opts.companion=original.companion;
+ opts.referencePath=null;
+ opts.fitTables=false;
+ if(opts.companion){
+  if(!find(si.body,'bibliography').length)throw Error('Move the bibliography command into the main document body before using a prebuilt bibliography.');
+  // ZIP importers can drop generated .bbl files. Link an ordinary TeX
+  // input instead, retaining every byte and avoiding existing filenames.
+  const reserved=new Set();
+  for(const path of [...source.keys(),...target.keys()])for(const part of path.split('/'))reserved.add(part.toLowerCase());
+  let name='ot-references.tex';
+  for(let n=2;reserved.has(name);n++)name='ot-references-'+n+'.tex';
+  opts.referencePath=pathResolve(dirname(sourceMain),name);
+  notes.push('Packaged the prebuilt reference list as '+opts.referencePath+' for Overleaf ZIP import. The contents are unchanged.');
+  warnings.push('Using a prebuilt bibliography from '+opts.companion+'. Entries cannot be restyled or refreshed without the .bib database. Check citations, identity details and venue rules.');
+ }
  if(original.missing.length)warnings.push('The original manuscript already contains missing or dynamic dependencies: '+original.missing.join('; '));
  if(original.warnings.length)warnings.push(...original.warnings);
  const allTex=[...original.visited].map(k=>decode(source.get(k))).join('\n');
@@ -1130,13 +1500,16 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   notes.push('Skipped unused optional algorithm packages from the Springer sample.');
  }
  if(opts.universal&&!['article','report','book','IEEEtran'].includes(ti.className)&&![...target.keys()].some(k=>basename(k)===ti.className+'.cls'))warnings.push('The selected custom class is not included in the uploaded target archive. The LaTeX compiler must provide '+ti.className+'.cls; otherwise add the official class file.');
+ const sourcePackages=new Set(find(si.pre,'usepackage').flatMap(c=>(c.args[0]||'').split(',').map(n=>n.trim())));
  const usage=scanMask(allTex);
+ opts.alignAlias=/\\def\\bea#1\\eea\{\\begin\{align\}#1\\end\{align\}\}/.test(usage)&&
+   (usage.match(/\\(?:def|let|newcommand|renewcommand)\s*\{?\\bea\b/g)||[]).length===1;
+ opts.keepNatbib=ti.family==='Article'&&sourcePackages.has('natbib')&&/\\setcitestyle\b/.test(usage);
  const unused=new Set();
  // LNCS defines its own theorem/proof machinery. The official modern
  // template also supplies AMS symbols via newtxmath. Retaining conflicting
  // source packages produces real compile errors even when a PDF is generated.
  if(ti.family==='Springer LNCS'){
-  const sourcePackages=new Set(find(si.pre,'usepackage').flatMap(c=>(c.args[0]||'').split(',').map(n=>n.trim())));
   if(sourcePackages.has('amsthm')&&!setup.names.has('amsthm')){
    if(/\\(?:newtheorem\*?|newtheoremstyle|theoremstyle|swapnumbers|qedhere|pushQED|popQED|qedsymbol|openbox)\b/.test(usage))throw Error('The LNCS class has native theorem/proof definitions that conflict with amsthm. Adapt custom theorem declarations or amsthm-specific commands to the supplied LNCS class before conversion.');
    unused.add('amsthm');
@@ -1167,6 +1540,15 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   if(authorTokens.length!==1)throw Error('Named mode requires exactly one standard author block; adapt multiple or class-specific author declarations manually.');
   if(ti.family!=='IEEE'&&/\\IEEEauthorblock[NA]|\\(?:affiliation|institute|email)\b/.test(authorTokens[0].args[0]||''))throw Error('The source author block uses class-specific syntax that needs manual mapping. Use anonymous mode or simplify authors first.');
   author=authorTokens[0].raw;
+  if(ti.family==='Article'&&ti.className==='article'&&['NeurIPS','ICLR'].includes(si.family)){
+   const content=authorTokens[0].args[0]||'';
+   const separators=cmds(content).filter(c=>['And','AND'].includes(c.name));
+   if(separators.length){
+    const visible=scanMask(content);
+    author='\\author{'+edit(content,separators.map(c=>({start:visible.slice(0,c.start).trim()?c.start:0,end:c.nameEnd,value:visible.slice(0,c.start).trim()?'\\and ':''})))+'}';
+    notes.push('Mapped venue author separators to standard article author blocks, retaining affiliations and footnotes.');
+   }
+  }
   // Standard article already assigns its own footnote symbols. Preserve
   // affiliation footnotes and remove only an explicit duplicated star.
   if(ti.family==='Article'&&ti.className==='article'&&si.family==='IEEE'){
@@ -1197,7 +1579,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
    }
   }
  }
- let pre=stripPreamble(universal?universal.pre:si.pre,source,sourceMain,[...setup.names],ti.family,notes,opts,unused);
+ let pre=stripPreamble(reviewText(universal?universal.pre:si.pre,opts),source,sourceMain,[...setup.names],ti.family,notes,opts,unused);
  if(opts.mode==='anonymous')pre=commentMask(pre,true);
  let body=transformedBody(universal?universal.body:si.body,ti.family,opts,notes,removedLinks,true);
  if(universal){
@@ -1246,11 +1628,13 @@ export function convert(source,target,sourceMain,targetMain,options={}){
 
  const output=new Map();
  let metadataStripped=0;
+ const cleanedPdfs=new Map();
  for(const k of original.needed){
   if(k===sourceMain)continue;
   if(original.visited.has(k)){
    let content=decode(source.get(k));
    if(docInfo(content))throw Error('Included file '+k+' contains its own document class/environment; subfiles conversion is not supported.');
+   opts.ackFragment=/^(?:acks?|acknowledg(?:e)?ments?|funding)\.(?:tex|ltx)$/i.test(basename(k));
    let edited=transformedBody(content,ti.family,opts,notes,removedLinks);if(opts.reflowTables&&ti.family!=='IEEE'){const r=reflowTables(edited,nativeTables);unwrapped+=r.unwrapped;edited=r.text;reflowed+=r.count;skippedTables+=r.skipped;}output.set(k,encode(edited));
   }else{
    let b=source.get(k);
@@ -1259,7 +1643,11 @@ export function convert(source,target,sourceMain,targetMain,options={}){
    if(VENUE_STYLE.test(basename(k).replace(/\.(?:cls|sty|bst)$/i,''))&&basename(k)!==ti.style+'.sty'&&basename(k)!==setup.bibstyle+'.bst'&&basename(k)!==ti.className+'.cls')continue;
    if(/\.bst$/i.test(k)&&basename(k)!==setup.bibstyle+'.bst')continue;
    if(opts.mode==='anonymous'&&/\.png$/i.test(k)){const n=safePng(b);if(n!==b)metadataStripped++;b=n;}
-   output.set(k,b);
+   if(opts.mode==='anonymous'&&/\.pdf$/i.test(k)&&original.figures.includes(k)){
+    const clean=reviewPdf(b);
+    if(clean!==b){cleanedPdfs.set(k,clean);b=clean;}
+   }
+   output.set(k===opts.companion?opts.referencePath:k,b);
   }
  }
  const tplDir=dirname(targetMain);
@@ -1290,11 +1678,12 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(!plan.target.twoColumn)notes.push('Converted two-column figure/table environments into single-column floats.');
  if(opts.mode==='anonymous')notes.push('Removed source author information from front matter; stripped manuscript comments and non-rendering PNG text metadata where present.');
  if(removedLinks.length)warnings.push(removedLinks.length+' repository link occurrence(s) withheld. Third-party links may need restoration; replace author-linked URLs with anonymous resources where allowed.');
+ if(cleanedPdfs.size)notes.push('Cleared supported author or path metadata in '+cleanedPdfs.size+' PDF figure(s). Content streams are unchanged. Review other metadata manually.');
  if(metadataStripped)notes.push('Removed textual metadata from '+metadataStripped+' PNG image(s), retaining image data chunks.');
  if(/\\(?:write18|directlua|openout|openin|immediate|special)\b/.test(scanMask(allTex+'\n'+body)))warnings.push('Potentially sensitive TeX operations present. Do not compile untrusted content with shell escape.');
- if(opts.mode==='anonymous')warnings.push('Anonymity is not guaranteed: inspect prose, acknowledgments, bibliography, file names, non-PNG asset metadata and embedded image text manually.');
+ if(opts.mode==='anonymous')warnings.push('Anonymity is not guaranteed: inspect prose, acknowledgments, bibliography, filenames, embedded text and asset metadata. Compressed, encrypted, signed and unsupported PDF metadata may remain.');
  // Avoid accidental duplicates of bibliography style and insert before the end of the document.
- const usesBibtex=/\\bibliography\s*\{/.test(scanMask(allTex));
+ const usesBibtex=!opts.companion&&/\\bibliography\s*\{/.test(scanMask(allTex));
  if(reflowed){notes.push('Reflowed '+reflowed+' simple resizebox-wrapped table(s) with content-aware column widths, wrapping prose and improved row spacing. Table cells were preserved. Inspect rendered widths.');}
  if(unwrapped){
   notes.push('Removed '+unwrapped+' resizebox wrapper(s) incompatible with the supplied Springer threeparttable layout. Preserved the original tabular contents.');
@@ -1302,8 +1691,55 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  }
  if(skippedTables)warnings.push('Kept '+skippedTables+' complex or nonstandard resizebox-wrapped table(s) unchanged instead of risking cell corruption; review rendered widths and alignment.');
  const addReflow=reflowed&&!setup.names.has('tabularx')&&!/\\usepackage(?:\[[^\]]*\])?\{[^}]*tabularx/.test(pre)?['\\usepackage{tabularx}']:[];
+ opts.ackFragment=false;
  const header=universal?renderUniversalHeader(universal.meta,si.title,transformedBody(universal.abstract,ti.family,opts,notes,removedLinks),universal.keywords,plan.target,opts,warnings,notes):null;
- const preamble=[setup.classDeclaration,...setup.lines,pre,...addReflow,...(header?header.pre:[si.titleRaw||'\\title{'+si.title+'}',author])];
+ const extra=[];
+ // Plain BibTeX discards the author metadata needed by narrative citations.
+ if(usesBibtex&&ti.family==='Article'&&setup.bibstyle==='plain'&&si.family==='ICLR'&&
+    sourcePackages.has('natbib')&&/\\citet\b/.test(usage)&&!opts.universal&&!source.has('plain.bst')&&!target.has('plain.bst')){
+  setup.bibstyle='plainnat';
+  extra.push('\\setcitestyle{numbers,square}');
+  warnings.push('Used plainnat with numeric citations so narrative citations can print author names. Verify the change from plain against the target requirements.');
+ }
+ if((opts.fitTables||/^sig-alternate(?:-|$)/.test(si.className)&&/\\includegraphics\b/.test(usage))&&!setup.names.has('graphicx')&&!sourcePackages.has('graphicx'))extra.push('\\usepackage{graphicx}');
+ if(opts.fitTables){
+  extra.push('\\newsavebox{\\OTtablebox}');
+  notes.push('Measured standalone tables once and scaled only those wider than the available line. Check text size in the rendered PDF.');
+ }
+ if(opts.mode==='anonymous'){
+  if(opts.withheld)notes.push('Withheld '+opts.withheld+' acknowledgment or funding block(s) from this review copy. Restore from the original manuscript for a named version.');
+  if(opts.privateFields)notes.push('Removed '+opts.privateFields+' source PDF or running-author metadata declaration(s).');
+  if(opts.reviewPending)warnings.push('Acknowledgments or funding may remain in the review copy. Inspect complex blocks, included files and any mandatory disclosures before sharing.');
+ }
+ if((['NeurIPS','ICLR'].includes(si.family)||opts.keepNatbib||/^sig-alternate(?:-|$)/.test(si.className))&&ti.family==='Article'&&ti.className==='article'){
+  extra.push('\\setlength{\\emergencystretch}{2em}');
+ }
+ if(si.family==='CVPR'&&ti.family!=='CVPR'){
+  const style=resolve(source,'cvpr.sty',sourceMain,sourceMain);
+  const definitions=style?scanMask(decode(source.get(style))):'';
+  const used=new Set(cmds(allTex).map(c=>c.name));
+  const abbreviations=Object.entries({eg:'e.g',Eg:'E.g',ie:'i.e',Ie:'I.e',vs:'vs',etal:'et al',etc:'etc',cf:'c.f',Cf:'C.f'})
+   .filter(([key,word])=>used.has(key)&&definitions.includes('\\def\\'+key+'{\\emph{'+word+'}\\onedot}'));
+  if(abbreviations.length){
+   extra.push('\\usepackage{xspace}','\\makeatletter','\\providecommand{\\OTabbrdot}{\\@ifnextchar.{}{.\\null\\xspace}}',
+    ...abbreviations.map(([key,word])=>'\\providecommand{\\'+key+'}{\\emph{'+word+'}\\OTabbrdot}'),'\\makeatother');
+   notes.push('Restored abbreviations supplied by the source CVPR style.');
+  }
+ }
+ const bibText=[allTex,...[...original.needed].filter(k=>/\.bbl$/i.test(k)).map(k=>decode(source.get(k)))].join('\n');
+ const items=find(bibText,'bibitem');
+ const numeric=items.length>0&&items.every(c=>!c.opts.length)&&!usesBibtex;
+ if(ti.family==='Article'&&ti.className==='article'&&!universal&&
+    !setup.names.has('natbib')&&!sourcePackages.has('natbib')&&
+    ['ICLR','NeurIPS'].includes(si.family)&&/\\cite[pt]\b/.test(scanMask(allTex))){
+  extra.push('\\usepackage'+(numeric?'[numbers]':'')+'{natbib}');
+  notes.push('Loaded natbib for citations previously supplied by the source conference style.');
+ }
+ if(numeric&&ti.family==='ICLR'){
+  extra.push('\\setcitestyle{numbers,square,citesep={,}}');
+  warnings.push('The supplied reference list has numeric entries without author–year metadata. Numeric citations were retained. Obtain the original .bib database to use the ICLR author–year style.');
+ }
+ const preamble=[setup.classDeclaration,...setup.lines,pre,...extra,...addReflow,...(header?header.pre:[si.titleRaw||'\\title{'+si.title+'}',author])];
  if(ti.family==='Springer Nature'&&/\bsn-mathphys-(?:num|ay)\b/.test(ti.classOptions)&&[...target.keys()].some(k=>/sn-mathphys-(?:num|ay)\.bst$/i.test(k))){
   preamble.push('\\providecommand{\\burl}[1]{\\url{#1}}');
   notes.push('Enabled URL-safe rendering of bibliography links for the Springer math/physics style, including underscores in DOI URLs. Bibliography records are unchanged.');
@@ -1354,9 +1790,9 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  const diagnostics=audit.finish(final);
  const binarySame=(x,y)=>!!y&&x.length===y.length&&x.every((v,i)=>v===y[i]);
  const allFig=[...new Set(original.figures)];
- const figsPreserved=allFig.filter(k=>{const originalData=source.get(k);const expected=opts.mode==='anonymous'&&/\.png$/i.test(k)?safePng(originalData):originalData;return binarySame(expected,output.get(k));}).length;
- const allBib=[...original.needed].filter(k=>/\.bib$/i.test(k));
- const preservedBib=allBib.filter(k=>binarySame(source.get(k),output.get(k))).length;
+ const figsPreserved=allFig.filter(k=>{const originalData=source.get(k);const expected=opts.mode==='anonymous'&&/\.png$/i.test(k)?safePng(originalData):cleanedPdfs.get(k)??originalData;return binarySame(expected,output.get(k));}).length;
+ const allBib=[...original.needed].filter(k=>/\.(?:bib|bbl)$/i.test(k));
+ const preservedBib=allBib.filter(k=>binarySame(source.get(k),output.get(k===opts.companion?opts.referencePath:k))).length;
  const checks=[
   {name:'Citation key occurrences',before:Object.values(original.citations).reduce((a,b)=>a+b,0),after:Object.values(final.citations).reduce((a,b)=>a+b,0),ok:eq(sortedEntries(original.citations),sortedEntries(final.citations))},
   {name:'Labels',before:Object.keys(original.labels).length,after:Object.keys(final.labels).length,ok:!countDiff(original.labels,final.labels).length},
@@ -1374,10 +1810,11 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(opts.universal&&/\\(?:affil|affiliation|inst|corref|tnoteref|fnref|authorrunning|titlerunning)\b/.test(scanMask(body)))warnings.push('Unmapped source-specific metadata commands remain in the manuscript body. Review them for compatibility and anonymity.');
  if(final.missing.length)warnings.push('Unresolved file references: '+final.missing.join('; '));
  if(final.undefinedRefs.length)warnings.push('Possible undefined labels: '+final.undefinedRefs.join(', '));
- if(final.undefinedCites.length)warnings.push('Possible undefined citations: '+final.undefinedCites.join(', '));
+ const unresolved=final.undefinedCites.filter(k=>!final.databaseKeys.has(k.toLowerCase()));
+ if(unresolved.length)warnings.push('Possible undefined citations: '+unresolved.join(', '));
  if(final.duplicateLabels.length)warnings.push('Duplicate labels: '+final.duplicateLabels.join(', '));
  if(final.warnings.length)warnings.push(...final.warnings);
- if(original.headings.some(x=>!final.headings.includes(x)))warnings.push('One or more original section headings were not detected after conversion. Review the draft carefully.');
+ if(original.headings.some(x=>!final.headings.includes(x)&&!(opts.withheld&&REVIEW_HEADING.test(x))))warnings.push('One or more original section headings were not detected after conversion. Review the draft carefully.');
  if(sourceMain.includes('/'))warnings.push('Main document is in a subdirectory. Select '+sourceMain+' in Overleaf and verify relative paths.');
  if(checks.some(x=>!x.ok))warnings.push('At least one static preservation check differs. Inspect the generated project before relying on it.');
  warnings.push('Compilation and page limits are not verified by this browser-only release. Compile in Overleaf, inspect visuals, check target venue requirements, and fix any reported issues.');
@@ -1387,4 +1824,22 @@ export function convert(source,target,sourceMain,targetMain,options={}){
 export function reportMarkdown(r){
  const esc=s=>String(s).replace(/[\r\n]+/g,' ').replace(/\|/g,'\\|');
  return ['# Overleaf Transform — Conversion report','', '**Manuscript:** '+r.title,'**Source:** '+r.source.family+' ('+r.source.className+')','**Target:** '+r.target.family+' ('+(r.target.style||r.target.className)+')','**Submission mode:** '+r.mode,'**Conversion mode:** '+(r.conversionMode||'adapter'),'**Detected layout:** '+(r.templateProfile?.layout||'standard')+'; author pattern: '+(r.templateProfile?.authorPattern||'standard')+'; abstract: '+(r.templateProfile?.abstractForm||'environment')+'; columns: '+(r.templateProfile?.twoColumn?'two':'one (inferred)'),'**Main document:** `'+r.main+'`','**Bibliography style:** '+r.target.bibliographyStyle,'**AI-use statement:** '+(r.aiStatement?.status||'not-detected')+' ('+(r.aiStatement?.requirement||'not-detected')+')','', '## Integrity checks','| Check | Source | Converted | Static result |','|---|---:|---:|---|',...r.checks.map(c=>'| '+esc(c.name)+' | '+c.before+' | '+c.after+' | '+(c.ok?'Preserved':'Review')+' |'),'',...diagnosticMarkdown(r),'','## Changes',...r.notes.map(x=>'- '+x),'','## Review required',...r.warnings.map(x=>'- '+x),'','## Included files',...r.files.map(x=>'- `'+x+'`'),'','Validation is static and heuristic. Neither LaTeX compilation, semantic equivalence, anonymity, page limits nor submission-policy compliance are certified. The original project is unchanged.'].join('\n');
+}
+
+// Only offer a fixed, reversible edit. Never insert text from a compiler log.
+export function fontRepair(files,main,log){
+ if(!log?.issues?.some(d=>d.severity==='error'&&d.code==='font-expansion'&&
+     d.file&&files.has(d.file)&&/\.tex$/i.test(d.file)&&/^pdfTeX error \(font expansion\)/i.test(d.message)))return null;
+ if(!files.has(main))return null;
+ const raw=decode(files.get(main)),info=docInfo(raw);
+ if(!info||info.family!=='Article'||info.className!=='article')return null;
+ const mask=scanMask(info.pre);
+ if(/\\(?:microtypesetup|UseMicrotypeSet|PassOptionsToPackage\s*\{[^}]*\}\s*\{microtype\})/.test(mask))return null;
+ const packages=find(mask,'usepackage').filter(c=>c.args[0]?.split(',').some(x=>x.trim()==='microtype'));
+ if(packages.length!==1||packages[0].raw!=='\\usepackage{microtype}')return null;
+ const {start,end}=packages[0];
+ if(mask.slice(mask.lastIndexOf('\n',start)+1,start).trim()||!/^[ \t]*(\n|$)/.test(mask.slice(end)))return null;
+ const copy=new Map(files);
+ copy.set(main,encode(raw.slice(0,start)+'\\usepackage[expansion=false]{microtype}'+raw.slice(end)));
+ return copy;
 }
