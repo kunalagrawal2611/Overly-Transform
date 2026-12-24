@@ -1,3 +1,32 @@
+# Overleaf Transform 2.5.0
+
+December 24, 2026 · Stable release
+
+## Submission readiness
+
+Open the standalone HTML, convert the source and template ZIPs, then compile the exported project. Import its latest LaTeX or BibTeX log to update the checklist. The app processes manuscripts and logs in your browser. It leaves the converted project unchanged during review.
+
+- **Project and build** flags preservation differences, missing dependencies and compiler errors. A generated PDF can still contain errors.
+- **Page limit** compares a limit you supply with the PDF total or a manual count. A manual count takes priority until cleared or a new conversion starts. Check the venue's exclusions yourself.
+- **Anonymity** screens anonymous output for names, contact details, disclosures and identifying links. It also compares up to 32 simple names from the beginning of the original main file with the converted TeX text. This comparison runs in memory and excludes bibliography files.
+- **Citations and references** combines source checks with compiler messages.
+- **Equations, tables and figures** highlights oversized content and overfull boxes. File and line hints can help locate issues across included files. Check estimates against the rendered page.
+- **Template and formatting** highlights margin overrides, tight spacing, placeholders, required disclosures and inferred layouts.
+
+Select **Download readiness report** for a separate Markdown checklist. It uses file numbers and line numbers and omits paths, source excerpts and raw diagnostic text. Full conversion reports and project files can contain identifying details.
+
+## Known limits
+
+The checker cannot certify anonymity or venue compliance. A job title can resemble a name, and a third-party repository link can look personal. Inspect figures, file metadata, self-citations, complex author macros and supplements manually. The checker cannot verify that an imported log belongs to the current revision. Recheck any separately adjusted ZIP.
+
+The source scan reads .tex, .ltx, .bib and .bbl text files up to 2 MiB each, 12 MiB combined and 100,000 newlines per file. It reports skipped files. Each section lists up to 40 details. The log reader retains up to 100 diagnostics and groups repeats.
+
+## Validation
+
+The release candidate was tested on five fresh Overleaf builds. Four compiled without errors. The fifth deliberately produced both a PDF and an undefined-command error, which the checker marked **Fix first**. The stable build retains the tested conversion and review logic.
+
+---
+
 # Overleaf Transform 2.4.0
 
 December 23, 2026

@@ -4,7 +4,21 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-## v2.4.0 stable release
+## Submission readiness · v2.5.0
+
+Open the standalone HTML to run v2.5.0 locally. After conversion, **Submission readiness** brings together six checks for the build, page limit, anonymity, references, layout and template settings. Download the checklist to keep review notes separate from the manuscript. Compile your project in Overleaf or with a local TeX installation.
+
+For the best location hints, paste the complete raw LaTeX log from the matching build. An explicit file and line take priority. For unqualified overfull boxes, the checker uses nested TeX input markers and known equation, table and figure environments. It labels estimates and leaves ambiguous locations unresolved. Repeated PDF page group warnings share one checklist entry. Inspect the figures and transparency in the compiled PDF.
+
+In anonymous mode, the checker compares simple names from the original byline with the converted TeX text in memory. It also screens for authorship and correspondence statements, affiliation fields, masked email addresses, PDF author dictionaries and personal or project links. A flag points to a line for inspection. The checklist does not edit the ZIP. Inspect self-citations, unusual links, figures and file metadata manually. Third-party links and job titles can still trigger warnings.
+
+1. Convert the original ZIP with the venue template. Check the selected main files, mode and any required statements.
+2. Compile the exported ZIP separately. Expand **Analyze a LaTeX or BibTeX log** and load the latest log for this revision. A pasted excerpt may omit errors. Each new analysis replaces the previous one.
+3. In **Submission readiness**, set **Venue page limit**. The default is the entire PDF length reported by LaTeX. If a venue counts only part of the manuscript, enter that number in **Counted pages**. Leave the field empty to return to the log total. A manual count remains until edited or a new conversion starts.
+4. Expand flagged rows to locate issues. **Fix first** marks build errors, preservation differences and over-limit page counts. **Review** calls for judgment. **Needs input** indicates missing evidence. **Checked** applies only to the available automated checks. Inspect the rendered PDF and official instructions.
+5. Choose **Download readiness report** to save a separate Markdown checklist. File numbers follow the **Included project files** list. The checklist excludes raw names, paths, titles, excerpts and log messages. The full conversion report can contain identifying information.
+
+## Layout and anonymity changes in v2.4.0
 
 See [the release notes](RELEASE_NOTES.md) for equation and table fitting, acknowledgment handling, figure metadata and review limits. The app runs in the browser. After conversion, paste the latest compiler output under **Analyze a LaTeX or BibTeX log**. A matching pdfTeX expansion error may enable **Download adjusted ZIP**. Compile that copy separately.
 
@@ -141,10 +155,12 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/styles.css` — responsive interface.
 - `docs/app.mjs` — archive input, settings, display and downloads.
 - `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
+- `docs/readiness.mjs` — submission checks, page comparisons and checklist export.
 - `docs/diagnostics.mjs` — static findings, compiler log analysis and suggested fixes.
 - `docs/zip.mjs` — ZIP32 reading, safety bounds, decompression and export.
 - `tests/test-engine.mjs` — synthetic conversion and archive tests.
 - `tests/test-reliability.mjs` and `tests/stress-fixture.mjs` — stress cases and log-reader regressions.
+- `tests/test-readiness.mjs` — source, privacy, log, layout and export cases.
 - `tests/test-archives.mjs` — ZIP32 validation and streaming archive tests.
 - `scripts/build-offline.py` — standalone HTML builder.
 
