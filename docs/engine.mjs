@@ -1,5 +1,5 @@
-import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.4.0';
-import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.4.0';
+import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.5.0';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.5.0';
 
 const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
@@ -36,7 +36,7 @@ function commentMask(s,anonymous=false){
  }
  return out;
 }
-function scanMask(s){
+export function scanMask(s){
  let m=commentMask(s);
  m=m.replace(/\\begin\{(?:verbatim\*?|Verbatim|lstlisting|minted)\}[\s\S]*?\\end\{(?:verbatim\*?|Verbatim|lstlisting|minted)\}/g,x=>x.replace(/[^\n]/g,' '));
  m=m.replace(/\\verb\*?([^\s])(?:(?!\1)[^\n])*?\1/g,x=>x.replace(/[^\n]/g,' '));
@@ -1817,7 +1817,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if(original.headings.some(x=>!final.headings.includes(x)&&!(opts.withheld&&REVIEW_HEADING.test(x))))warnings.push('One or more original section headings were not detected after conversion. Review the draft carefully.');
  if(sourceMain.includes('/'))warnings.push('Main document is in a subdirectory. Select '+sourceMain+' in Overleaf and verify relative paths.');
  if(checks.some(x=>!x.ok))warnings.push('At least one static preservation check differs. Inspect the generated project before relying on it.');
- warnings.push('Compilation and page limits are not verified by this browser-only release. Compile in Overleaf, inspect visuals, check target venue requirements, and fix any reported issues.');
+ warnings.push('The browser does not run TeX. Use the readiness panel to compare page counts with your venue limit. Compile in Overleaf, inspect visuals, check target venue requirements, and fix any reported issues.');
  const report={diagnostics,source:{family:si.family,style:si.style,className:si.className,main:sourceMain},target:{family:ti.family,style:ti.style,className:ti.className,main:targetMain,bibliographyStyle:setup.bibstyle},mode:opts.mode,conversionMode:opts.universal?'experimental':'adapter',templateProfile:plan.target,aiStatement:{status:aiStatus,requirement:aiReview.requirement},title:compact(si.title),main:sourceMain,files:[...output.keys()].sort(),checks,notes:[...new Set(notes)],warnings:[...new Set(warnings)],removedRepositoryLinks:[...new Set(removedLinks)],supportCount,validation:'Static inventory only; not compiled. No semantic or anonymity guarantee.'};
  return {files:output,report,preview:result,original:raw};
 }

@@ -88,11 +88,32 @@ function category(s){
  if(/already defined/i.test(s))return 'definition';
  if(/\\begin\{|environment .*undefined|\\end\{/.test(s))return 'environment';
  if(/missing .*inserted|misplaced alignment|extra \}|runaway argument/i.test(s))return 'syntax';
- if(/citation.*undefined|undefined citations|didn't find a database entry/i.test(s))return 'undefined-citation';
+ if(/citation.*undefined|undefined citations|citation.*not found|didn't find a database entry/i.test(s))return 'undefined-citation';
  if(/reference.*undefined|undefined references/i.test(s))return 'undefined-label';
  if(/multiply.defined/i.test(s))return 'duplicate-label';
  if(/repeated entry/i.test(s))return 'duplicate-key';
  return null;
+}
+
+// Traditional TeX logs report nested inputs as "(./parts/name.tex ... )".
+// Parentheses are also prose, so keep this evidence separate from explicit
+// file:line locations. Stop inferring on excessive nesting or incomplete lines.
+function inputTracker(){
+ const stack=[];
+ let current='',disabled=false;
+ return (s)=>{
+  if(/^This is (?:pdfTeX|XeTeX|Lua(?:HB)?TeX|BibTeX|TeX)\b/i.test(s)){stack.length=0;current='';disabled=false;}
+  if(s.length>2048)disabled=true;
+  if(disabled)return '';
+  for(const m of s.matchAll(/\((?:"([^"\n()]{1,600}\.[a-z]{2,5})"|([^\s()"]{1,600}\.[a-z]{2,5})(?=\s|[()]|$))?|\)/gi)){
+   if(m[0]===')'){current=stack.pop()||'';continue;}
+   if(stack.length>=256){disabled=true;return '';}
+   stack.push(current);
+   const file=m[1]||m[2];
+   if(file)current=/\.(tex|ltx)$/i.test(file)?file.replace(/^\.\//,''):'';
+  }
+  return current;
+ };
 }
 
 // Deliberately independent from the static inventory. A PDF line may
@@ -100,13 +121,17 @@ function category(s){
 export function analyzeLog(raw){
  if(typeof raw!=='string'||raw.length>LOG_LIMIT||raw.includes('\0')||new TextEncoder().encode(raw).length>LOG_LIMIT)throw Error('Choose a plain-text compiler log up to 4 MiB.');
  let errors=0,warnings=0,pages=null,recognized=false;
- const issues=[],seen=new Map();
+ const issues=[],seen=new Map(),counts={};
+ let pdfSummaries=0;
+ const track=inputTracker();
  const lines=raw.replace(/\r\n?/g,'\n').split('\n',150001);
  if(lines.length>150000)throw Error('Log exceeds 150,000 lines. Paste the relevant section.');
- function add(code,message,file,line,severity='error'){
+ function add(code,message,file,line,severity='error',contextFile=''){
   const issue=finding(code,message,file,line,severity);
+  if(contextFile)issue.contextFile=contextFile;
   const key=JSON.stringify(issue);
   if(seen.has(key)){seen.get(key).occurrences++;return;}
+  counts[code]=(counts[code]||0)+1;
   if(severity==='error')errors++;else warnings++;
   issue.occurrences=1;
   if(seen.size<1500)seen.set(key,issue);
@@ -118,12 +143,14 @@ export function analyzeLog(raw){
   }
  }
  for(let i=0;i<lines.length;i++){
+  const context=track(lines[i]);
   const s=lines[i].slice(0,2048).trim();
   if(!s)continue;
   if(/^This is (?:pdfTeX|XeTeX|Lua(?:HB)?TeX|BibTeX|TeX)\b/i.test(s))recognized=true;
   if(/^Output written on /.test(s)){
    const match=(s+(lines[i+1]||'').slice(0,120)).match(/\.pdf\s*\((\d+) pages?\b/i);
-   if(match)pages=Number(match[1]);
+   if(match){pdfSummaries++;pages=Number(match[1]);}
+   if(pdfSummaries!==1||!Number.isSafeInteger(pages)||pages<1)pages=null;
    recognized=true;continue;
   }
   const loc=s.match(/^(.{1,600}?\.(?:tex|ltx|sty|cls|bbl|aux|def|cfg|out|bib|toc|fd|bst)):(\d+):\s*(.+)$/i);
@@ -131,7 +158,7 @@ export function analyzeLog(raw){
   const file=loc?.[1]?.replace(/^\.\//,'');
   let line=Number(loc?.[2]||s.match(/(?:input line|at lines?|detected at line)\s+(\d+)/i)?.[1])||null;
   if(/^Overfull \\[hv]box|^LaTeX Warning: Float too large/.test(msg)){
-   add('overflow',msg,file,line,'warning');continue;
+   add('overflow',msg,file,line,'warning',file?'':context);continue;
   }
   if(/^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+|pdfTeX|LuaTeX|LaTeX3) Warning:|^Warning--|^pdfTeX warning/i.test(msg)){
    const nextLine=(lines[i+1]||'').slice(0,180);
@@ -161,7 +188,7 @@ export function analyzeLog(raw){
   }
  }
  issues.sort((a,b)=>Number(a.severity!=='error')-Number(b.severity!=='error'));
- return {errors,warnings,pages,recognized:recognized||!!issues.length,issues,omitted:errors+warnings-issues.length};
+ return {errors,warnings,pages,pdfSummaries,counts,recognized:recognized||!!issues.length,issues,omitted:errors+warnings-issues.length};
 }
 
 export function logSummary(log){

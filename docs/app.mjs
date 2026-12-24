@@ -1,6 +1,7 @@
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.4.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.4.0';
-import {fontRepair,projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.4.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.5.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.5.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.5.0';
+import {fontRepair,projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.5.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -17,8 +18,12 @@ function updateDetected(kind){
  el.textContent=(established?'Detected adapter: ':'Detected · experimental: ')+(meta.style||meta.className)+(meta.title?' · '+meta.title:'');
 }
 function invalidate(){
+ state.result=null;
  clearLog();
- state.result=null;show('results',false);error('conversionError','');
+ $('pageLimit').value='';
+ $('pageCount').value='';
+ $('readinessRows').replaceChildren();
+ show('results',false);error('conversionError','');
 }
 function aiChoice(){
  const action=document.querySelector('input[name=aiStatement]:checked')?.value;
@@ -236,6 +241,7 @@ function renderResult(){
  const {report:r,preview}=state.result;
  text('resultTitle',r.title);text('resultSource',r.source.family);text('resultTarget',r.target.family);text('resultSourceClass',r.source.style||r.source.className);text('resultTargetClass',r.target.style||r.target.className);
  text('resultPassed',r.checks.filter(x=>x.ok).length+' / '+r.checks.length);text('resultFiles',r.files.length);text('resultFileSize',fmt(state.result.archive.size)+' ZIP · verified');
+ state.result.scan=scanSubmission(state.result.files,r,state.result.original);
  clearLog();
  $('logPanel').open=false;
  text('preflightStatus',r.diagnostics.length?r.diagnostics.length+' static finding'+(r.diagnostics.length===1?'':'s'):'No preflight findings');
@@ -300,7 +306,7 @@ function renderFindings(id,issues,omitted=0){
 
 function resetAnalysis(){
  logRevision++;
- if(state.result){delete state.result.report.log;updateBadge(state.result.report);}
+ if(state.result){delete state.result.report.log;updateReadiness();}
  $('logIssues').replaceChildren();
  text('logStatus','');
  $('logStatus').classList.remove('needs-review');
@@ -328,7 +334,7 @@ function analyzeCurrentLog(){
   const log=analyzeLog($('logText').value);
   if(!log.recognized){logError(logSummary(log));return;}
   state.result.report.log=log;
-  updateBadge(state.result.report);
+  updateReadiness();
   text('logStatus',logSummary(log));
   $('logStatus').classList.toggle('needs-review',!!(log.errors||log.warnings));
   renderFindings('logIssues',log.issues,log.omitted);
@@ -374,4 +380,60 @@ $('repairZip').addEventListener('click',async()=>{
  }catch(e){
   if(revision===logRevision&&state.result===result)text('repairStatus',e.message);
  }finally{$('repairZip').disabled=false;}
+});
+
+function updateReadiness(){
+ const result=state.result;
+ if(!result?.scan)return;
+ const {report:r,scan}=result;
+ const review=assessReadiness(r,scan,{limit:$('pageLimit').value,count:$('pageCount').value});
+ result.review=review;
+ $('pageCount').placeholder=r.log?.pages?String(r.log.pages)+' total in log':'From log';
+ text('readySummary',review.summary);
+ text('readyScope',review.coverage);
+ const needs=review.sections.some(s=>['block','review'].includes(s.state));
+ $('readySummary').classList.toggle('needs-review',needs);
+ if(needs&&!r.log?.errors&&r.conversionMode!=='experimental'){
+  text('resultBadge','Draft generated · issues to review');
+  $('resultBadge').classList.add('review');
+ }else updateBadge(r);
+ const rows=$('readinessRows');
+ rows.replaceChildren();
+ for(const s of review.sections){
+  const row=document.createElement(s.items.length?'details':'div');
+  row.className='ready-row ready-'+s.state;
+  const top=document.createElement(s.items.length?'summary':'div');
+  top.className='ready-heading';
+  const title=document.createElement('strong'),status=document.createElement('span'),summary=document.createElement('span');
+  summary.className='ready-note';
+  title.textContent=s.title;
+  status.textContent=s.status+(s.items.length?' · '+(s.items.length+s.omitted):'');
+  summary.textContent=s.summary;
+  top.append(title,status);
+  row.append(top);
+  if(s.items.length){
+   // Keep guidance visible when details are collapsed.
+   top.append(summary);
+   const issues=document.createElement('ul');
+   issues.className='diagnostic-list';
+   for(const d of s.items){
+    const item=document.createElement('li');
+    item.textContent=[locationOf(d,r,true),d.message].filter(Boolean).join(' — ');
+    issues.append(item);
+   }
+   if(s.omitted){
+    const item=document.createElement('li');
+    item.textContent=s.omitted+' further findings omitted. Inspect the project and log.';
+    issues.append(item);
+   }
+   row.append(issues);
+  }else row.append(summary);
+  rows.append(row);
+ }
+}
+for(const id of ['pageLimit','pageCount'])$(id).addEventListener('input',updateReadiness);
+$('downloadReadiness').addEventListener('click',()=>{
+ if(!state.result?.review)return;
+ const {review,report}=state.result;
+ download(new Blob([readinessMarkdown(review,report)],{type:'text/markdown'}),'submission-readiness.md');
 });
