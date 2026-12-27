@@ -15,6 +15,8 @@ const guidance={
  'font-expansion':'Check that scalable versions of the selected fonts are installed. For T1 Computer Modern, check CM-Super. Rebuild in the target TeX environment.',
  'command':'Check the spelling, defining package and custom macros in the preamble.',
  'definition':'Check for a command or environment already defined by the target class.',
+ 'underfull':'Inspect loose spacing and page breaks. Underfull boxes can be harmless.',
+ 'missing-glyph':'Check the rendered symbols and the selected font. A missing character can change a result.',
  'overflow':'Inspect the indicated area in the PDF. Check long lines, column widths and oversized floats.',
  'bibliography':'Inspect the BibTeX database and style, then rebuild the bibliography.',
  'syntax':'Check matching braces, math delimiters and special characters near this line.',
@@ -118,6 +120,17 @@ function inputTracker(){
 
 // Deliberately independent from the static inventory. A PDF line may
 // coexist with real errors in nonstop mode. Never infer compilation success.
+// TeX wraps long diagnostics, sometimes midway through a word. A package
+// continuation must belong to that package. Never consume the next line
+// here, because it may contain an independent warning or a fatal error.
+function joinedWarning(msg,next){
+ const owner=msg.match(/^(?:Package|Class|Module) ([\w.-]+) Warning:/i)?.[1];
+ const tail=next.match(/^\(([\w.-]+)\)\s+(.+)/);
+ if(owner&&tail?.[1]===owner)return msg+' '+tail[2].trim();
+ if(msg.length<72||/[.!?]$/.test(msg)||!next||/^(?:\(|!|Output written|Overfull|Underfull|Missing character:|Warning--|No pages|Fatal error)|(?:Warning|Error):|:\d+:/i.test(next))return msg;
+ if(/(?:on input line|at lines?|at line)\s*$/i.test(msg)&&/^\s*\d/.test(next))return msg.trimEnd()+' '+next.trimStart();
+ return msg+next;
+}
 export function analyzeLog(raw){
  if(typeof raw!=='string'||raw.length>LOG_LIMIT||raw.includes('\0')||new TextEncoder().encode(raw).length>LOG_LIMIT)throw Error('Choose a plain-text compiler log up to 4 MiB.');
  let errors=0,warnings=0,pages=null,recognized=false;
@@ -157,12 +170,23 @@ export function analyzeLog(raw){
   const msg=loc?loc[3]:s.replace(/^!\s*/,'');
   const file=loc?.[1]?.replace(/^\.\//,'');
   let line=Number(loc?.[2]||s.match(/(?:input line|at lines?|detected at line)\s+(\d+)/i)?.[1])||null;
-  if(/^Overfull \\[hv]box|^LaTeX Warning: Float too large/.test(msg)){
-   add('overflow',msg,file,line,'warning',file?'':context);continue;
+  const following=(lines[i+1]||'').slice(0,240);
+  if(/^(?:Overfull|Underfull) \\[hv]box\b|^LaTeX Warning: Float too large/.test(msg)){
+   const full=joinedWarning(msg,following);
+   line??=Number(full.match(/(?:input line|at lines?|detected at line)\s+(\d+)/i)?.[1])||null;
+   add(/^Underfull/.test(msg)?'underfull':'overflow',full,file,line,'warning',file?'':context);continue;
   }
-  if(/^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+|pdfTeX|LuaTeX|LaTeX3) Warning:|^Warning--|^pdfTeX warning/i.test(msg)){
-   const nextLine=(lines[i+1]||'').slice(0,180);
-   const wrapped=msg.length>=72&&/^(?:LaTeX|Package|Class)/.test(msg)&&!/[.!?]$/.test(msg)&&!/^!|Warning:|Error:/.test(nextLine)?msg+nextLine.replace(/^\(\S+\)\s*/,''):msg;
+  if(/^Missing character:\s*There is no\b/i.test(msg)){
+   add('missing-glyph',msg,file,line,'warning',file?'':context);continue;
+  }
+  const biber=msg.match(/^(?:\[\d+\]\s+[\w.-]+:\d+>\s*)?(WARN|ERROR|FATAL)\s+-\s+(.+)/);
+  if(biber){
+   const warn=biber[1]==='WARN';
+   const code=/didn't find a database entry|not found in (?:the )?data source/i.test(biber[2])?'undefined-citation':'bibliography';
+   add(code,msg,file,line,warn?'warning':'error');continue;
+  }
+  if(/^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+|pdfTeX|Lua(?:HB)?TeX|XeTeX|LaTeX3) Warning:|^Warning--|^(?:pdfTeX|Lua(?:HB)?TeX|XeTeX) warning\b/i.test(msg)){
+   const wrapped=joinedWarning(msg,following);
    line??=Number(wrapped.match(/input line\s+(\d+)/i)?.[1])||null;
    add(category(wrapped)||'warning',wrapped,file,line,'warning');continue;
   }

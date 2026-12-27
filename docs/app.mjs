@@ -1,7 +1,7 @@
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.5.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.5.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.5.0';
-import {fontRepair,projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.5.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.5.1';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.5.1';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.5.1';
+import {fontRepair,projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.5.1';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
