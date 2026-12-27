@@ -1,3 +1,24 @@
+# Overleaf Transform 2.5.1
+
+December 26, 2026 · Accuracy and reliability
+
+## Review checks
+
+- Anonymous review recognizes some role descriptions and neutral software citations. It still flags a mismatched repository owner, another personal link on the same line or a matching byline name. Verify third-party references and self-citations manually.
+- The log reader recognizes underfull boxes, missing characters, common Biber messages and additional wrapped diagnostics. Inspect each affected PDF. Loose spacing may be harmless. A missing glyph can change the meaning of a formula.
+- A missing bibliography database now triggers review even when both inventories contain zero keys.
+
+## Conversion fixes
+
+- Support complete classic BibTeX lists prefixed by the standard alpha style's `\etalchar` definition. Keep the supplied reference bytes intact. In ICLR output, review the numeric citation fallback and supply a bibliography database for author–year formatting.
+- Package referenced local TikZ libraries and remove obsolete ICLR, ICCV and LNCS switches in supported conversions. Recognize older NIPS submission styles. Protect supported conference abbreviations in moving captions.
+
+## Validation
+
+Four additional public manuscripts generated 16 article and ICLR drafts across anonymous and named modes. All compiled locally after the fixes. The new checks reported spacing, float and font warnings that still require visual review. The test set is limited and these results do not certify a submission.
+
+---
+
 # Overleaf Transform 2.5.0
 
 December 24, 2026 · Stable release

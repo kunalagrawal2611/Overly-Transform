@@ -4,9 +4,11 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-## Submission readiness · v2.5.0
+## Submission readiness · v2.5.1
 
-Open the standalone HTML to run v2.5.0 locally. After conversion, **Submission readiness** brings together six checks for the build, page limit, anonymity, references, layout and template settings. Download the checklist to keep review notes separate from the manuscript. Compile your project in Overleaf or with a local TeX installation.
+Open the standalone HTML to run v2.5.1 locally. After conversion, **Submission readiness** brings together six checks for the build, page limit, anonymity, references, layout and template settings. Download the checklist to keep review notes separate from the manuscript. Compile your project in Overleaf or with a local TeX installation.
+
+The checker distinguishes underfull boxes (loose spacing) from overfull boxes (content extending outside its allotted space). Missing characters prompt a font and symbol check. Repeated messages are counted together. The log reader also recognizes common Biber diagnostics. Verify the rendered text, equations, figures and bibliography before submitting.
 
 For the best location hints, paste the complete raw LaTeX log from the matching build. An explicit file and line take priority. For unqualified overfull boxes, the checker uses nested TeX input markers and known equation, table and figure environments. It labels estimates and leaves ambiguous locations unresolved. Repeated PDF page group warnings share one checklist entry. Inspect the figures and transparency in the compiled PDF.
 
