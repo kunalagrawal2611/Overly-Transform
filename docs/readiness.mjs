@@ -1,7 +1,7 @@
 // A read-only review of the exported project. Never execute TeX or reproduce
 // untrusted excerpts, names, file paths or log messages in the shared checklist.
-import {scanMask} from './engine.mjs?v=2.5.0';
-import {decode} from './zip.mjs?v=2.5.0';
+import {scanMask} from './engine.mjs?v=2.5.1';
+import {decode} from './zip.mjs?v=2.5.1';
 
 const PER_FILE=2*1024*1024,TOTAL=12*1024*1024,LIMIT=40;
 function bucket(){return {total:0,items:[]};}
@@ -64,16 +64,21 @@ function mentionsName(s,names,prev){
 }
 const namedRole=/\b(?:(?:(?:my|our|the)\s+)?(?:corresponding|first|lead|senior|contact|submitting|co[- ]?)\s*authors?\s*(?:(?:is|are|was)\b|[:,=])|(?:this (?:paper|work|article|manuscript)|our (?:paper|article|manuscript))\s+(?:is |was )?(?:written|authored|co-authored)\s+by\b)\s*/i;
 const correspondence=/\b(?:address (?:all )?correspondence to|(?:all )?correspondence (?:should (?:be )?(?:addressed|sent) )?to|contact (?:person|author))\b\s*[:,-]?\s*/i;
+const roleCues=new RegExp(namedRole.source+'|'+correspondence.source,'gi');
 function roleDisclosure(s){
  // An initial and surname alone are common in citations. Require an
  // explicit authorship statement to classify that form on its own.
  if(/(?:^|[^\p{L}])(?:\p{Lu}\.\s*){1,3}\p{Lu}[\p{L}\p{M}'’.-]+\s+(?:is|was)\s+(?:the |a |our )?(?:(?:lead|corresponding|first|senior) )?author\b/u.test(s))return true;
  if(/(?:^|[^\p{L}])(?:\p{Lu}[\p{L}\p{M}'’-]{1,40}\s+){1,3}\p{Lu}[\p{L}\p{M}'’-]{1,40}\s+(?:is|was)\s+(?:the |a |our )?(?:lead|corresponding|first|senior) author\b/u.test(s))return true;
- const m=namedRole.exec(s)||correspondence.exec(s);
- if(!m)return false;
- const tail=s.slice(m.index+m[0].length,m.index+m[0].length+120).replace(/^\\(?:textbf|textit|emph)\s*\{\s*/,'');
- if(/^(?:anonymous|withheld|not (?:listed|shown|disclosed)|omitted|redacted|blinded|removed|hidden|to be determined|TBD)\b/i.test(tail))return false;
- return /^(?:(?:Dr|Prof|Professor|Mr|Mrs|Ms)\.?\s+)?(?:[\p{Lu}\p{Lt}][\p{L}\p{M}’'.-]*\s+)(?:(?:da|de|del|van|von|al|di)\s+){0,2}[\p{Lu}\p{Lt}][\p{L}\p{M}’'.-]+/u.test(tail);
+ // Titles can look like names. Limit the exception to a complete job
+ // title and keep searching for another author statement on the line.
+ for(const m of s.matchAll(roleCues)){
+  const tail=s.slice(m.index+m[0].length,m.index+m[0].length+120).replace(/^\\(?:textbf|textit|emph)\s*\{\s*/,'');
+  if(/^(?:anonymous|withheld|not (?:listed|shown|disclosed)|omitted|redacted|blinded|removed|hidden|to be determined|TBD)\b/i.test(tail))continue;
+  if(/^(?:(?:Senior|Junior|Principal|Lead) )?(?:Data Scientist|Data Analyst|Software Engineer|Research Scientist|Research Assistant|Machine Learning Engineer)(?:\s+(?:in this example|in this exercise|in the example|in this scenario)\b|[.}]\s*$|\s*$)/i.test(tail))continue;
+  if(/^(?:(?:Dr|Prof|Professor|Mr|Mrs|Ms)\.?\s+)?(?:[\p{Lu}\p{Lt}][\p{L}\p{M}’'.-]*\s+)(?:(?:da|de|del|van|von|al|di)\s+){0,2}[\p{Lu}\p{Lt}][\p{L}\p{M}’'.-]+/u.test(tail))return true;
+ }
+ return false;
 }
 const repository=/(?:^|[^\w.-])(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|gitlab\.[\w.-]+|git\.sr\.ht|sourceforge\.net|gitee\.com)\/[~\w.-]+/gi;
 const dependency=/\b(?:upstream|third[- ]party|external|off[- ]the[- ]shelf)\s+(?:open[- ]source\s+)?(?:library|implementation|toolkit|dependency|package|software|repository|project|framework|code)\b(?:\s+(?:at|from|(?:is )?(?:available|hosted) (?:at|on)))?\s*:?\s*(?:\\(?:url|href)\s*\{)?(?:https?:\/\/)?$/i;
@@ -81,10 +86,20 @@ const personal=/\b(?:(?:my|our|author['’]?s?|personal|lab(?:oratory)?|group|te
 // Connect generic "our implementation" phrases only to nearby destinations.
 // A long paragraph can contain unrelated references to software documentation.
 const projectLink=/\bour\s+(?:code|data(?:set)?|source(?: code)?|software|repository|implementation|project|supplementary material)\b(?:\s+(?:is|are|can be|at|on|here|found|hosted|available|published|released|from|online|publicly|provided|via)){0,7}\s*[:(]?\s*(?:\\(?:url|href|texttt|footnote)\s*\{\s*){0,2}(?:https?:\/\/|www\.)/i;
+// A neutral project citation must name the software and point to its
+// matching organization and project. A fork or stand-alone URL still flags.
+function softwareReference(prefix,match,line){
+ const cue=prefix.match(/(?:^|[.!?]\s+)([\w.-]{2,60})\s+is\s+(?:maintained|hosted|developed)\s+(?:at|on)\s+(?:\\(?:url|href)\s*\{)?(?:https?:\/\/)?$/i);
+ if(!cue||match.index>=150&&cue.index===0)return false;
+ const owner=match[0].split('/').pop().toLowerCase();
+ const project=line.slice(match.index+match[0].length,match.index+match[0].length+78).match(/^\/([\w.-]+?)(?:\.git)?(?=[.,;:!?]?(?:\s|[})]|$))/i);
+ return owner===cue[1].toLowerCase()&&project?.[1].toLowerCase()===owner;
+}
 function linkRisk(s){
  if(/(?:\/(?:Users|home)\/|[a-z]:[\\/]Users[\\/])[^/\s]+/i.test(s))return 'Home directory path. Inspect the source for local account names.';
  for(const m of s.matchAll(repository)){
   const prefix=s.slice(Math.max(0,m.index-150),m.index+1);
+  if(softwareReference(prefix,m,s))continue;
   if(!dependency.test(prefix)||/\b(?:our|my)\s+(?:own\s+)?(?:upstream|external|third[- ]party)\b/i.test(prefix))
    return 'Repository link. Check ownership and use an anonymous resource if required.';
  }
@@ -243,13 +258,20 @@ export function assessReadiness(r,scan,{limit='',count=''}={}){
  }
  let pageGroups=0;
  for(const d of log?.issues||[]){
-  if(references.has(d.code))add(refs,'Log · '+descriptions[d.code],d.file,d.line);
-  else if(d.code==='overflow'){
+  if(references.has(d.code))add(refs,'Log · '+(d.code==='bibliography'&&d.severity==='warning'?'Bibliography tool warning. Check the full log.':descriptions[d.code]),d.file,d.line);
+  else if(d.code==='overflow'||d.code==='underfull'){
    const {file,kind,evidence}=overflowLocation(d,scan);
    const repeated=d.occurrences>1?' Reported '+d.occurrences+' times.':'';
    const amount=d.message.match(/\b\d{1,6}(?:\.\d{1,8})?\s*pt\b/i)?.[0];
+   if(d.code==='underfull'){
+    add(width,kind+' · Underfull '+(/\\vbox/.test(d.message)?'vertical':'horizontal')+' box. Check for loose spacing.'+evidence+repeated,file,d.line);
+    continue;
+   }
    const what=/Float too large/i.test(d.message)?'Oversized float':/\\vbox/.test(d.message)?'Vertical overflow':'Horizontal overflow';
    add(width,kind+' · '+what+(amount?' ('+amount+')':'')+'. Inspect the PDF at this location.'+evidence+repeated,file,d.line);
+  }else if(d.code==='missing-glyph'){
+   const n=d.occurrences||1;
+   add(build,'Log · Missing character in a font.'+(n>1?' Reported '+n+' times.':'')+' Check text and mathematical symbols in the PDF.',d.file,d.line);
   }else if(d.severity==='warning'&&/^pdfTeX warning:.*PDF inclusion:\s*multiple pdfs with page group/i.test(d.message)){
    pageGroups+=d.occurrences||1;
   }else add(build,'Log · '+d.hint,d.file,d.line);
@@ -257,9 +279,9 @@ export function assessReadiness(r,scan,{limit='',count=''}={}){
  if(pageGroups)add(build,'Log · '+pageGroups+' PDF page group warning'+(pageGroups===1?'':'s')+'. Check overlapping figures and transparency in the rendered PDF. See the full log for filenames.');
  if(log?.omitted){
   add(build,'Some diagnostics were omitted. Inspect the full log.');
-  for(const code of [...references,'overflow']){
+  for(const code of [...references,'overflow','underfull']){
    const n=(log.counts?.[code]||0)-log.issues.filter(d=>d.code===code).length;
-   if(n>0)add(code==='overflow'?width:refs,n+' more findings in the full log.');
+   if(n>0)add(code==='overflow'||code==='underfull'?width:refs,n+' more findings in the full log.');
   }
  }
  if(r.aiStatement?.requirement==='required'&&['omitted','not-reviewed','not-detected'].includes(r.aiStatement.status))
@@ -298,7 +320,7 @@ export function locationOf(d,r,privateView=false){
  return [file+(privateView&&i>=0?' · '+d.file:''),d.line&&Number.isSafeInteger(d.line)?'line '+d.line:''].filter(Boolean).join(' · ');
 }
 export function readinessMarkdown(result,report){
- const out=['# Submission readiness review','','Overleaf Transform v2.5.0 · '+(result.mode==='anonymous'?'Anonymous review':'Named submission'),'',result.summary,'',result.coverage,
+ const out=['# Submission readiness review','','Overleaf Transform v2.5.1 · '+(result.mode==='anonymous'?'Anonymous review':'Named submission'),'',result.summary,'',result.coverage,
   'This review covers the original converted ZIP. No compilation was performed by the checker. Any imported log is unverified.',
   'File numbers refer to the Included project files list. Names, paths, source excerpts and raw log messages are omitted.'];
  for(const s of result.sections){

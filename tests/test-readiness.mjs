@@ -237,3 +237,58 @@ for(const mod of ['app','engine','readiness','diagnostics','zip']){
 }
 assert.ok(readinessMarkdown(review,converted.report).includes('Overleaf Transform v'+releaseVersion+' · '));
 console.log('PASS app, module imports, styles and downloadable checklist match the package version.');
+
+for(const sample of [
+ 'Our first author is Data Scientist in this example role-playing exercise.',
+ 'Lead author: Software Engineer in this scenario.',
+ 'NumPy is maintained at https://github.com/numpy/numpy.',
+ 'ExampleLib is hosted on \\url{https://gitlab.com/examplelib/ExampleLib}.'
+])checkPrivacy(sample,false);
+for(const sample of [
+ 'Our first author is Data Scientist Ada Fiction.',
+ 'The first author is Data Scientist in this example. Corresponding author: Ada Fiction.',
+ 'Our software is hosted at https://github.com/ourlab/ourlab.',
+ 'NumPy is maintained at https://github.com/ada/numpy.',
+ 'NumPy is maintained at https://github.com/numpy/numpy-private.',
+ 'NumPy is maintained at https://github.com/numpy/numpy. Our code is at https://github.com/ada/demo.',
+ 'https://github.com/numpy/numpy', 'Our NumPy is maintained at https://github.com/numpy/numpy.',
+ 'Our first author is Data Scientist in this example. Send feedback to ada@example.org.'
+])checkPrivacy(sample,true);
+console.log('PASS occupational examples and matching software citations without hiding personal links, forks or adjacent identities.');
+
+const loose=run(layout,tex`(./private-person.tex
+Underfull \hbox (badness 9500) in paragraph at lines 7--8
+Underfull \hbox (badness 9500) in paragraph at lines 7--8
+Underfull \vbox (badness 10000) has occurred while \output is active []
+Missing character: There is no Ω in font DemoPrivateFont!
+Missing character: There is no Ω in font DemoPrivateFont!
+Output written on output.pdf (1 page, 801 bytes).`);
+assert.equal(loose.r.log.counts.underfull,2);
+assert.equal(loose.r.log.counts['missing-glyph'],1);
+assert.equal(loose.rows[0].state,'review');
+assert.equal(loose.rows[4].state,'review');
+assert.match(loose.md,/Possible equation · Underfull horizontal box.*Reported 2 times/);
+assert.match(loose.md,/Underfull vertical box/);
+assert.match(loose.md,/Missing character in a font. Reported 2 times/);
+assert.doesNotMatch(loose.md,/DemoPrivateFont|Ω|private-person|overflow/i);
+const explicitBox=analyzeLog('./notes.tex:33: Underfull \\hbox (badness 9000) in paragraph at lines 1--3');
+assert.equal(explicitBox.issues[0].line,33);
+assert.equal(explicitBox.errors,0);
+console.log('PASS underfull boxes and missing glyphs are grouped, located and kept out of private checklist text.');
+
+const multi=analyzeLog("Package hyperref Warning: Token not allowed in a PDF string (Unicode):\n(hyperref) removing a command on input line 42.\n"+
+ "pdfTeX warning: pdflatex (file ./figures/very-long-figure-name.pdf): PDF inclusi\non: multiple pdfs with page group included in a single page\n"+
+ "Package sample Warning: "+'x'.repeat(60)+"\n! Undefined control sequence.\nl.99 \\bad");
+assert.equal(multi.warnings,3);
+assert.equal(multi.errors,1);
+assert.equal(multi.issues[0].line,99);
+assert.equal(multi.issues[1].line,42);
+assert.match(multi.issues[2].message,/PDF inclusion: multiple pdfs/);
+assert.doesNotMatch(multi.issues[3].message,/Undefined/);
+const bibRun=run('',"[123] Biber.pm:130> WARN - I didn't find a database entry for 'private-key'\n[124] Utils.pm:410> ERROR - Cannot find 'private-file.bib'\n"+good);
+assert.equal(bibRun.r.log.warnings,1);assert.equal(bibRun.r.log.errors,1);
+assert.equal(bibRun.rows[0].state,'block');
+assert.equal(bibRun.rows[3].state,'review');
+assert.match(bibRun.md,/Unresolved citation/);
+assert.doesNotMatch(bibRun.md,/private-key|private-file/);
+console.log('PASS continued package and PDF warnings, Biber diagnostics and later errors remain distinct.');

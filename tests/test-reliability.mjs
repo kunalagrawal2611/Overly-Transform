@@ -432,3 +432,68 @@ See \ref{eq:g}.
  }
  console.log('PASS PDF figure metadata, fixed offsets, preserved content, named output and unsupported PDF fallback.');
 }
+{
+ const source=tex`\documentclass{article}
+\usepackage{nips13submit_e,times}
+\usetikzlibrary{arrows, localchart}
+\title{Synthetic charts}
+\author{Example}
+\begin{document}
+\maketitle
+\section{Study}
+A result \cite{a}.
+\bibliography{missing}
+\end{document}`;
+ const alpha=tex`\newcommand{\etalchar}[1]{$^{#1}$}
+\begin{thebibliography}{A20}
+\bibitem[A{\etalchar{+}}20]{a} Example record.
+\end{thebibliography}`;
+ const chart=encode('% Project-local TikZ definitions');
+ const files=new Map([['paper.tex',encode(source)],['paper.bbl',encode(alpha)],['tikzlibrarylocalchart.code.tex',chart]]);
+ const iclr=new Map([['sample.tex',encode(tex`\documentclass{article}
+\usepackage{iclr2027_conference}
+\title{Example}\author{Example}
+\begin{document}\maketitle\section{Example} Body.\end{document}`)],['iclr2027_conference.sty',encode(tex`\RequirePackage{natbib}`)]]);
+ for(const target of [articleTemplate(),iclr]){
+  const r=run(files,target,{experimental:true});
+  assert.deepEqual(r.files.get('ot-references.tex'),encode(alpha));
+  assert.deepEqual(r.files.get('tikzlibrarylocalchart.code.tex'),chart);
+  assert.equal(r.report.checks.at(-1).before,1);
+  assert.equal(r.report.checks.at(-1).after,1);
+  assert.ok(r.report.checks.every(c=>c.ok));
+  assert.doesNotMatch(r.preview,/nips13submit_e/);
+  if(target===iclr)assert.match(r.preview,/\\setcitestyle\{numbers/);
+ }
+ for(const bad of [alpha.replace('etalchar','customhelper'),alpha.replace('{a}','{different}'),alpha.replace('$^{#1}$','other'),alpha.replace('\\begin','\\input{extra}\n\\begin')]){
+  const r=run(new Map([...files,['paper.bbl',encode(bad)]]));
+  assert(!r.files.has('ot-references.tex'));
+  assert.equal(r.report.checks.at(-1).ok,false);
+  assert(r.report.diagnostics.some(x=>x.code==='missing-file'));
+ }
+ console.log('PASS complete alpha references and project TikZ libraries preserved, unavailable bibliographies marked for review.');
+}
+{
+ const body=tex`\title{Example}\author{Author}
+\begin{document}\maketitle
+\section{Model}\begin{figure}\caption{Time \vs depth}\end{figure}
+\end{document}`;
+ const iccv=tex`\documentclass{article}
+\usepackage{iccv}
+\iccvfinalcopy
+`+body;
+ const r=run(new Map([['paper.tex',encode(iccv)],['iccv.sty',encode(tex`\def\vs{\emph{vs}\onedot}`)]]),articleTemplate(),{experimental:true});
+ assert.doesNotMatch(r.preview,/\\iccvfinalcopy/);
+ assert.match(r.preview,/\\DeclareRobustCommand\{\\OTabbrdot\}/);
+ assert.match(r.preview,/\\caption\{Time \\vs depth\}/);
+ const legacy=tex`\documentclass{article}
+\usepackage{iclr2015}
+\iclrconference
+`+body;
+ assert.doesNotMatch(run(new Map([['paper.tex',encode(legacy)]])).preview,/\\iclrconference/);
+ const lncs=tex`\documentclass{llncs}
+`+body.replace('\\section','\n\\mainmatter\n\\section');
+ const article=run(new Map([['paper.tex',encode(lncs)]]),articleTemplate(),{experimental:true});
+ assert.doesNotMatch(article.preview,/\\mainmatter/);
+ assert.match(article.preview,/\\section\{Model\}/);
+ console.log('PASS obsolete ICLR, ICCV and LNCS switches and protected caption abbreviations.');
+}

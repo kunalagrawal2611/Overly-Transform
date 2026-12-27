@@ -1,11 +1,11 @@
-import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.5.0';
-import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.5.0';
+import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.5.1';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.5.1';
 
 const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
 const VERIFIED_FAMILIES=new Set(['Article','IEEE','ICLR','NeurIPS']);
 const FORMATTING=new Set(['cite','stfloats','dblfloatfix','balance','flushend','geometry','fullpage','titlesec','titling','fancyhdr','setspace','savetrees','anysize','a4wide','lineno','authblk']);
-const VENUE_STYLE=/^(?:sn-jnl|llncs|elsarticle|cas-sc|cas-dc|iclr\d{2,4}(?:_conference)?|neurips_?\d{4}|nips_?\d{4}|cvpr|eccv|iccv|acmart|IEEEtran|icml\d{4})$/i;
+const VENUE_STYLE=/^(?:sn-jnl|llncs|elsarticle|cas-sc|cas-dc|iclr\d{2,4}(?:_conference)?|neurips_?\d{4}|nips_?\d{4}|nips\d{2}submit_e|cvpr|eccv|iccv|acmart|IEEEtran|icml\d{4})$/i;
 const TEXT_EXT=/\.(?:tex|ltx|sty|cls|bst|bib|def|clo|cfg|fd|bbx|cbx)$/i;
 const FIG_EXT=['.pdf','.png','.jpg','.jpeg','.eps','.svg','.tif','.tiff','.bmp','.ps','.webp'];
 const SUP_EXT=/\.(?:sty|cls|bst|def|clo|cfg|fd|bbx|cbx)$/i;
@@ -188,7 +188,10 @@ function companionBibliography(files,main,citations){
  const path=main.replace(/\.(?:tex|ltx)$/i,'.bbl');
  if(path===main||!files.has(path)||!/^[\w.-]+$/.test(basename(path)))return null;
  const raw=scanMask(decode(files.get(path)));
- if(!/^\s*\\begin\s*\{thebibliography\}\s*\{[^{}]*\}[\s\S]*\\end\s*\{thebibliography\}\s*$/.test(raw))return null;
+ // BibTeX alpha.bst may put its standard label helper before the list.
+ // Accept this exact definition only. Keep the full original bytes on export.
+ const list=raw.replace(/^\s*\\newcommand\{\\etalchar\}\[1\]\{\$\^\{#1\}\$\}\s*/,'');
+ if(!/^\s*\\begin\s*\{thebibliography\}\s*\{[^{}]*\}[\s\S]*\\end\s*\{thebibliography\}\s*$/.test(list))return null;
  // Permit only the standard natbib URL style probe, not arbitrary constructed commands.
  const checked=raw.replace(/^\\expandafter\\ifx\\csname urlstyle\\endcsname\\relax[ \t]*$/gm,'');
  if(/\\(?:input|include|openin|openout|read|write|immediate|directlua|special|catcode|csname|usepackage|documentclass|bibliography|endinput)\b/.test(checked))return null;
@@ -232,6 +235,13 @@ function inventory(files,main,diagnostics=null){
     databases.push({path,at,c,a});
    }else if(['lstinputlisting','verbatiminput','inputminted'].includes(c.name)){
     const target=c.name==='inputminted'?c.args[1]:a,k=resolve(files,target||'',path,main);if(k)needed.add(k);else missingFile(path+': file '+target);
+   }else if(c.name==='usetikzlibrary'){
+    for(const entry of a.split(',')){
+     const id=entry.trim();
+     if(!/^[\w.-]+$/.test(id))continue;
+     const k=resolve(files,'tikzlibrary'+id+'.code.tex',path,main);
+     if(k){needed.add(k);visitSupport(k);}
+    }
    }else if(['usepackage','RequirePackage','documentclass','LoadClass','bibliographystyle'].includes(c.name)){
     const ext=['documentclass','LoadClass'].includes(c.name)?'.cls':c.name==='bibliographystyle'?'.bst':'.sty';
     for(const p of a.split(',')){const k=resolve(files,p,path,main,[ext]);if(k){needed.add(k);if(/\.(?:cls|sty)$/i.test(k))visitSupport(k);}}
@@ -309,9 +319,14 @@ function stripPreamble(pre,source,sourceMain,targetPkgNames,targetFamily,notes,o
  for(const c of tokens){
   if(['documentclass','title','author','date','markboth','maketitle','IEEEpubid','IEEEpubidadjcol','iclrfinalcopy','nipsfinalcopy','neuripsfinalcopy','hypersetup'].includes(c.name)){list.push({...c,value:''});continue;}
   if(opts.mode==='anonymous'&&(['affiliation','affil','email','address','institute','thanks','authorrunning','titlerunning'].includes(c.name)||opts.universal&&['authors','authorinfo','correspondingauthor','ead','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','shortauthors','authornote','authornotemark','additionalaffiliation'].includes(c.name))){list.push({...c,value:''});continue;}
-  if(sourceFamily==='CVPR'&&targetFamily!=='CVPR'&&c.name==='cvprfinalcopy'&&
+  if(sourceFamily==='ICLR'&&c.name==='iclrconference'&&!pre.slice(pre.lastIndexOf('\n',c.start-1)+1,c.start).trim()&&
+     !/\\(?:newcommand|renewcommand|def)\s*\{?\\iclrconference\b/.test(scanMask(pre))){
+   list.push({start:c.start,end:c.nameEnd,value:''});
+   notes.push('Removed the legacy ICLR submission-type switch.');continue;
+  }
+  if(['CVPR','ICCV'].includes(sourceFamily)&&targetFamily!==sourceFamily&&c.name===sourceFamily.toLowerCase()+'finalcopy'&&
      !pre.slice(pre.lastIndexOf('\n',c.start-1)+1,c.start).trim()){
-   list.push({start:c.start,end:c.nameEnd,value:''});notes.push('Removed the source CVPR final-copy switch.');continue;
+   list.push({start:c.start,end:c.nameEnd,value:''});notes.push('Removed the source '+sourceFamily+' final-copy switch.');continue;
   }
   if(sourceFamily==='ACM'&&targetFamily!=='ACM'&&['setcopyright','settopmatter'].includes(c.name)){list.push({...c,value:''});notes.push('Removed source ACM publication-layout command '+c.name+'.');continue;}
   if(c.name==='usepackage'){
@@ -769,6 +784,11 @@ function transformedBody(text,family,opts,notes,removedLinks,main=false){
    edits.push({...c,value:''});continue;
   }
   if(opts.mode==='anonymous'&&(['affiliation','affil','email','address','institute','thanks','authorrunning','titlerunning'].includes(c.name)||opts.universal&&['authors','authorinfo','correspondingauthor','ead','orcid','orcidID','cortext','corref','fntext','fnref','tnotetext','tnoteref','shortauthors','authornote','authornotemark','additionalaffiliation'].includes(c.name))){edits.push({...c,value:''});continue;}
+  if(main&&opts.sourceProfile.family==='Springer LNCS'&&['Article','ICLR'].includes(family)&&
+     c.name==='mainmatter'&&!text.slice(text.lastIndexOf('\n',c.start-1)+1,c.start).trim()){
+   edits.push({start:c.start,end:c.nameEnd,value:''});
+   notes.push('Removed the LNCS main-matter switch for the article layout.');continue;
+  }
   if(main&&opts.companion&&c.name==='bibliography'){
    edits.push({...c,value:'\\input{'+basename(opts.referencePath)+'}'});continue;
   }
@@ -1714,16 +1734,20 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  if((['NeurIPS','ICLR'].includes(si.family)||opts.keepNatbib||/^sig-alternate(?:-|$)/.test(si.className))&&ti.family==='Article'&&ti.className==='article'){
   extra.push('\\setlength{\\emergencystretch}{2em}');
  }
- if(si.family==='CVPR'&&ti.family!=='CVPR'){
-  const style=resolve(source,'cvpr.sty',sourceMain,sourceMain);
+ if(['CVPR','ICCV'].includes(si.family)&&ti.family!==si.family){
+  const style=resolve(source,si.style+'.sty',sourceMain,sourceMain);
   const definitions=style?scanMask(decode(source.get(style))):'';
   const used=new Set(cmds(allTex).map(c=>c.name));
   const abbreviations=Object.entries({eg:'e.g',Eg:'E.g',ie:'i.e',Ie:'I.e',vs:'vs',etal:'et al',etc:'etc',cf:'c.f',Cf:'C.f'})
    .filter(([key,word])=>used.has(key)&&definitions.includes('\\def\\'+key+'{\\emph{'+word+'}\\onedot}'));
   if(abbreviations.length){
-   extra.push('\\usepackage{xspace}','\\makeatletter','\\providecommand{\\OTabbrdot}{\\@ifnextchar.{}{.\\null\\xspace}}',
+   // Protect the punctuation lookahead while a caption is written
+   // to the list of figures by hyperref.
+   const dot='\\providecommand{\\OTabbrdot}{\\@ifnextchar.{}{.\\null\\xspace}}';
+   const moving=find(allTex,'caption').some(c=>abbreviations.some(([key])=>new RegExp('\\\\'+key+'\\b').test(c.raw)));
+   extra.push('\\usepackage{xspace}','\\makeatletter',moving?'\\@ifundefined{OTabbrdot}{'+dot.replace('\\providecommand','\\DeclareRobustCommand')+'}{}':dot,
     ...abbreviations.map(([key,word])=>'\\providecommand{\\'+key+'}{\\emph{'+word+'}\\OTabbrdot}'),'\\makeatother');
-   notes.push('Restored abbreviations supplied by the source CVPR style.');
+   notes.push('Restored abbreviations supplied by the source '+si.family+' style.');
   }
  }
  const bibText=[allTex,...[...original.needed].filter(k=>/\.bbl$/i.test(k)).map(k=>decode(source.get(k)))].join('\n');
@@ -1734,6 +1758,12 @@ export function convert(source,target,sourceMain,targetMain,options={}){
     ['ICLR','NeurIPS'].includes(si.family)&&/\\cite[pt]\b/.test(scanMask(allTex))){
   extra.push('\\usepackage'+(numeric?'[numbers]':'')+'{natbib}');
   notes.push('Loaded natbib for citations previously supplied by the source conference style.');
+ }
+ const alpha=opts.companion&&items.length&&items.every(c=>c.opts.length===1&&/^[A-Za-z0-9+{}\\.-]+$/.test(c.opts[0]))&&
+  /\\newcommand\{\\etalchar\}\[1\]\{\$\^\{#1\}\$\}/.test(scanMask(decode(source.get(opts.companion))));
+ if(alpha&&ti.family==='ICLR'){
+  extra.push('\\setcitestyle{numbers,square,citesep={,}}');
+  warnings.push('Prebuilt alphabetic labels lack author–year metadata. Check numbered citations against the unchanged reference list and obtain the .bib database for author–year formatting.');
  }
  if(numeric&&ti.family==='ICLR'){
   extra.push('\\setcitestyle{numbers,square,citesep={,}}');
@@ -1793,6 +1823,9 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  const figsPreserved=allFig.filter(k=>{const originalData=source.get(k);const expected=opts.mode==='anonymous'&&/\.png$/i.test(k)?safePng(originalData):cleanedPdfs.get(k)??originalData;return binarySame(expected,output.get(k));}).length;
  const allBib=[...original.needed].filter(k=>/\.(?:bib|bbl)$/i.test(k));
  const preservedBib=allBib.filter(k=>binarySame(source.get(k),output.get(k===opts.companion?opts.referencePath:k))).length;
+ // An unresolved database can leave two empty inventories. Equality
+ // cannot establish preservation when the bibliography was never read.
+ const unresolvedBib=[...original.missing,...final.missing].some(x=>x.includes(': bibliography '));
  const checks=[
   {name:'Citation key occurrences',before:Object.values(original.citations).reduce((a,b)=>a+b,0),after:Object.values(final.citations).reduce((a,b)=>a+b,0),ok:eq(sortedEntries(original.citations),sortedEntries(final.citations))},
   {name:'Labels',before:Object.keys(original.labels).length,after:Object.keys(final.labels).length,ok:!countDiff(original.labels,final.labels).length},
@@ -1804,7 +1837,7 @@ export function convert(source,target,sourceMain,targetMain,options={}){
   {name:'Literal tabular cell blocks',before:original.tabularCells.length,after:final.tabularCells.length,ok:eq(original.tabularCells,final.tabularCells)},
   {name:'Display equations',before:original.equations.length,after:final.equations.length,ok:eq(original.equations,final.equations)},
   {name:'BibTeX file integrity',before:allBib.length,after:preservedBib,ok:allBib.length===preservedBib},
-  {name:'Bibliography keys',before:original.bibkeys.size,after:final.bibkeys.size,ok:! [...original.bibkeys].some(x=>!final.bibkeys.has(x))}
+  {name:'Bibliography keys',before:original.bibkeys.size,after:final.bibkeys.size,ok:!unresolvedBib&&![...original.bibkeys].some(x=>!final.bibkeys.has(x))}
  ];
  if(ti.family!=='IEEE'&&/\\IEEE[A-Za-z@]+/.test(scanMask(result)))warnings.push('IEEE-specific commands remain in converted source. Check class-specific macros manually.');
  if(opts.universal&&/\\(?:affil|affiliation|inst|corref|tnoteref|fnref|authorrunning|titlerunning)\b/.test(scanMask(body)))warnings.push('Unmapped source-specific metadata commands remain in the manuscript body. Review them for compatibility and anonymity.');
