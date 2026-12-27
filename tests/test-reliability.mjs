@@ -497,3 +497,39 @@ A result \cite{a}.
  assert.match(article.preview,/\\section\{Model\}/);
  console.log('PASS obsolete ICLR, ICCV and LNCS switches and protected caption abbreviations.');
 }
+{
+ const ms=String.raw
+ const src=new Map([['paper.tex',encode(ms`\documentclass{article}
+\usepackage{nips_2017}
+\title{Example}
+\author{
+\AND
+First Author\thanks{Note.}\\
+Institution A\\
+\And
+Second Author\\
+Institution B
+}
+\begin{document}
+\maketitle
+\begin{abstract}An example.\end{abstract}
+\section{Summary}
+Text \citep{study}.
+\end{document}`)]]);
+ const target=new Map([['target.tex',encode(ms`\documentclass[journal]{IEEEtran}
+\title{Sample}
+\author{Sample}
+\begin{document}
+\maketitle
+Example.
+\end{document}`)]]);
+ const result=convert(src,target,'paper.tex','target.tex',{mode:'final'});
+ const output=decode(result.files.get('paper.tex'));
+ assert.match(output,/\\usepackage\[numbers,square\]\{natbib\}/);
+ assert.doesNotMatch(output,/\\(?:And|AND)\b/);
+ assert.match(output,/First Author\\thanks\{Note\.\}[\s\S]+Institution A[\s\S]+Second Author[\s\S]+Institution B/);
+ assert.match(output,/Text \\citep\{study\}/);
+ const anon=convert(src,target,'paper.tex','target.tex',{mode:'anonymous'});
+ assert.doesNotMatch(decode(anon.files.get('paper.tex')),/First Author|Institution B/);
+ console.log('PASS IEEEtran receives missing source-style citations and named rows retain their original order');
+}
