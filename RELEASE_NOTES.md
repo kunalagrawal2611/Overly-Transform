@@ -1,3 +1,25 @@
+# Overleaf Transform 2.6.0
+
+December 27, 2026 · Log-guided LaTeX repairs
+
+## Review and apply repairs
+
+- Import the full compiler log from the converted ZIP. Review the file, line and proposed preamble edit for each supported error. Choose which changes to apply, save repair notes and download a separate adjusted ZIP. The original conversion stays available.
+- Add missing booktabs, multirow or amsfonts declarations when the source and compiler log agree. A simple math alphabet macro can qualify when the definition, expansion and call site match. The existing microtype adjustment remains available for standard articles.
+- Use standard article, the tested IEEEtran 1.8b conference and journal templates, or the tested ICLR 2027 template. The browser checks venue support files locally. Unknown templates and ambiguous errors require manual review. Selected LNCS inputs qualify for article and ICLR repairs.
+- Compile the adjusted ZIP separately and inspect its PDF, citations and layout. Check that your venue permits each package. The original readiness checklist describes the original conversion.
+
+## IEEE conversion fixes
+
+NeurIPS and ICLR inputs that inherit citation commands from their source style can now retain numeric citation support in IEEEtran output. Named author blocks separated by standalone venue commands are paired in rows. Inspect the final byline, affiliations, footnotes and reference formatting.
+
+## Validation
+
+- Three fictional projects reproduced ten missing-command errors on Overleaf. All three adjusted projects compiled with zero errors and warnings.
+- Five archived manuscripts produced 14 successful local baseline builds. After deliberate package removals, eight adjusted copies matched their converted baselines on 119 pages at 108 dpi. Six experimental cases required manual review. Some baseline layouts still have overflow warnings.
+
+---
+
 # Overleaf Transform 2.5.1
 
 December 26, 2026 · Accuracy and reliability
