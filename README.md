@@ -4,9 +4,32 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-## Submission readiness · v2.5.1
+## Automated LaTeX error repair · v2.6.0
 
-Open the standalone HTML to run v2.5.1 locally. After conversion, **Submission readiness** brings together six checks for the build, page limit, anonymity, references, layout and template settings. Download the checklist to keep review notes separate from the manuscript. Compile your project in Overleaf or with a local TeX installation.
+Use the web app above or download the [offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.6.0/Overleaf_Transform_v2.6.0_Offline.zip), extract it and open the HTML file. Conversion and log analysis run in your browser.
+
+1. Convert a manuscript to a standard article, a supported IEEEtran template or the tested ICLR 2027 template. Download the ZIP.
+2. Compile it and import the current compiler log in **Compilation diagnostics**. Review the file, line and exact proposed preamble changes.
+3. Select the changes you want and choose **Download adjusted ZIP**. **Save repair notes** records the selected edits separately without filenames, manuscript excerpts or raw log text.
+4. Compile the adjusted copy separately. Inspect the new log, fonts, tables, equations, line breaks and PDF. The app keeps the original conversion and its checklist unchanged.
+
+The repair workflow can add booktabs for table rules, multirow for cells spanning rows, or amsfonts for mathbb and mathfrak. The microtype font-expansion adjustment remains limited to standard articles. Each edit comes from a fixed rule. The browser does not execute TeX or install packages. Input tracking can infer a file from a traditional TeX log. Confirm it before downloading.
+
+Automatic edits require passing preservation checks, a supported preamble and matching evidence. For IEEEtran and ICLR, use the complete log. The browser checks the local class or style files against the exact versions tested. It uses Web Crypto locally. Modified or unknown editions stay available for manual review.
+
+| Repair profile | Tested setup |
+| --- | --- |
+| Standard article | Standard article class, no local replacement |
+| IEEEtran 1.8b | Bundled IEEEtran.cls, conference or journal option |
+| ICLR 2027 | Tested iclr2027_conference style with its bundled fancyhdr and natbib files |
+
+The log must name the matching document class for venue-specific edits. The chosen template can still impose package restrictions. Unknown commands, unsupported templates and ambiguous input need manual review. Tooling cannot verify the log belongs to an identical project revision. Clear it after changing files.
+
+The repair engine also recognizes a simple math alphabet macro when its source definition, expansion in the log and call site agree. A limited exception allows an LNCS manuscript converted to a standard article or verified ICLR template when all preservation checks pass and a complete log is available. Other experimental conversions still need manual review.
+
+## Submission readiness
+
+After conversion, **Submission readiness** brings together six checks for the build, page limit, anonymity, references, layout and template settings. Download the checklist to keep review notes separate from the manuscript. Compile your project in Overleaf or with a local TeX installation.
 
 The checker distinguishes underfull boxes (loose spacing) from overfull boxes (content extending outside its allotted space). Missing characters prompt a font and symbol check. Repeated messages are counted together. The log reader also recognizes common Biber diagnostics. Verify the rendered text, equations, figures and bibliography before submitting.
 
@@ -157,11 +180,13 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/styles.css` — responsive interface.
 - `docs/app.mjs` — archive input, settings, display and downloads.
 - `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
+- `docs/repairs.mjs` — compiler evidence, bounded package rules and copy-only repairs.
 - `docs/readiness.mjs` — submission checks, page comparisons and checklist export.
 - `docs/diagnostics.mjs` — static findings, compiler log analysis and suggested fixes.
 - `docs/zip.mjs` — ZIP32 reading, safety bounds, decompression and export.
 - `tests/test-engine.mjs` — synthetic conversion and archive tests.
 - `tests/test-reliability.mjs` and `tests/stress-fixture.mjs` — stress cases and log-reader regressions.
+- `tests/test-repairs.mjs` — repair selection, output integrity and rejection cases.
 - `tests/test-readiness.mjs` — source, privacy, log, layout and export cases.
 - `tests/test-archives.mjs` — ZIP32 validation and streaming archive tests.
 - `scripts/build-offline.py` — standalone HTML builder.

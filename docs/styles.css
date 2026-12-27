@@ -90,3 +90,17 @@ details[open]>.ready-heading strong::before{content:"−"}
  .ready-heading{gap:4px 6px;font-size:.86rem}
  .ready-heading span:not(.ready-note){font-size:.73rem;padding:3px 5px}
 }
+
+#repairPanel{margin:16px 0 8px;padding:16px;background:#f5faf8;border:1px solid #bad8ce;border-radius:12px;overflow-wrap:anywhere}
+#repairPanel h4{margin:0;color:var(--green-dark);font-size:1rem}
+#repairList label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:13px;margin:10px 0;cursor:pointer}
+#repairList label:has(:checked){border-color:#88bcab}
+#repairList input{width:17px;height:17px;margin:2px 0;accent-color:var(--green);flex-shrink:0}
+#repairList span{display:grid;gap:5px;min-width:0;flex:1}
+#repairList small{font-size:.82rem;line-height:1.45;color:var(--muted)}
+#repairList code{display:block;padding:7px 9px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.86rem;border-radius:5px}
+.repair-before{background:#fff1ec;color:#8b3828}
+.repair-after{background:var(--green-light);color:var(--green-dark)}
+.repair-buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#repairStatus:not(:empty){font-weight:600;color:var(--green-dark);margin-top:10px}
+@media(max-width:520px){#repairPanel{padding:10px}#repairList label{padding:9px}.repair-buttons button{width:100%;height:auto;white-space:normal}}

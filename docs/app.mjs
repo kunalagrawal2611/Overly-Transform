@@ -1,7 +1,8 @@
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.5.1';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.5.1';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.5.1';
-import {fontRepair,projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.5.1';
+import {planTemplateRepairs} from './repairs.mjs?v=2.6.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.6.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.6.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.6.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.6.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -311,6 +312,8 @@ function resetAnalysis(){
  text('logStatus','');
  $('logStatus').classList.remove('needs-review');
  show('logCaution',false);
+ activePlan=null;
+ $('repairList').replaceChildren();
  show('repairPanel',false);
  text('repairStatus','');
  $('analyzeLog').disabled=!$('logText').value.trim();
@@ -327,9 +330,10 @@ function logError(message){
  $('logStatus').classList.add('needs-review');
  show('clearLog');
 }
-function analyzeCurrentLog(){
+async function analyzeCurrentLog(){
  if(!state.result)return;
  resetAnalysis();
+ const revision=logRevision;
  try{
   const log=analyzeLog($('logText').value);
   if(!log.recognized){logError(logSummary(log));return;}
@@ -339,8 +343,12 @@ function analyzeCurrentLog(){
   $('logStatus').classList.toggle('needs-review',!!(log.errors||log.warnings));
   renderFindings('logIssues',log.issues,log.omitted);
   show('logCaution');
-  show('repairPanel',!!fontRepair(state.result.files,state.result.report.main,log));
- }catch(e){logError(e.message);}
+  if(log.errors){
+   const result=state.result;
+   const plan=await planTemplateRepairs(result.files,result.report,$('logText').value);
+   if(revision===logRevision&&result===state.result)renderRepairs(result,plan);
+  }
+ }catch(e){if(revision===logRevision)logError(e.message);}
 }
 $('logText').addEventListener('input',()=>{
  resetAnalysis();
@@ -366,20 +374,67 @@ $('logInput').addEventListener('change',async e=>{
  }catch{if(revision===logRevision)logError('Unable to read this log. Try pasting its text.');}
 });
 
+let activePlan=null;
+function selectedRepairs(){
+ return [...$('repairList').querySelectorAll('input:checked')].map(x=>x.value);
+}
+function repairSelection(){
+ const ids=selectedRepairs();
+ text('repairCount',activePlan?.changes.length?ids.length+' of '+activePlan.changes.length+' selected':'');
+ $('repairZip').disabled=$('repairNotes').disabled=!ids.length;
+ text('repairStatus','');
+}
+function renderRepairs(result,plan){
+ activePlan=plan;
+ show('repairPanel');
+ show('repairActions',plan.changes.length>0);
+ text('repairTitle',plan.changes.length?'Suggested repairs':'Manual review needed');
+ text('repairIntro',plan.reason||plan.profile+' · Choose edits for '+result.report.main+'. Confirm the template permits these packages.');
+ for(const item of plan.changes){
+  const row=document.createElement('label'),box=document.createElement('input'),desc=document.createElement('span');
+  box.type='checkbox';box.value=item.id;box.checked=true;
+  box.addEventListener('change',repairSelection);
+  function part(tag,value,cls=''){
+   const el=document.createElement(tag);el.textContent=value;
+   if(cls)el.className=cls;
+   desc.append(el);
+  }
+  part('strong',item.title);
+  part('small',item.trigger+' · '+item.file+' · line '+item.line+(item.inferred?' (file inferred)':''));
+  part('small',(item.before?'Replace line ':'Insert before line ')+item.at+' in '+result.report.main);
+  if(item.before)part('code','− '+item.before,'repair-before');
+  part('code','+ '+item.after,'repair-after');
+  part('small',item.effect);
+  row.append(box,desc);
+  $('repairList').append(row);
+ }
+ repairSelection();
+}
+$('repairNotes').addEventListener('click',()=>{
+ const ids=selectedRepairs();
+ if(!activePlan||!ids.length)return;
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.6.0 · '+activePlan.profile,'',
+  'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
+ for(const c of activePlan.changes)if(ids.includes(c.id)){
+  lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',
+   '','    '+c.after,'',c.effect,'');
+ }
+ lines.push('Recompile the adjusted ZIP. Check the new log and PDF. The original readiness report covers the unadjusted ZIP only.');
+ download(new Blob([lines.join('\n')+'\n'],{type:'text/markdown'}),'repair-notes.md');
+});
 $('repairZip').addEventListener('click',async()=>{
- const result=state.result,revision=logRevision;
- if(!result?.report.log)return;
- const files=fontRepair(result.files,result.report.main,result.report.log);
- if(!files)return;
+ const result=state.result,revision=logRevision,plan=activePlan,ids=selectedRepairs();
+ if(!result?.report.log||!plan?.changes.length||!ids.length)return;
  $('repairZip').disabled=true;
  try{
+  const files=plan.apply(ids);
   const {archive}=await makeProjectZip(files,result.report.main);
-  if(revision!==logRevision||state.result!==result)return;
-  download(archive,'converted-font-fallback.zip');
-  text('repairStatus','Copy prepared. Recompile it and inspect the line breaks. The conversion report describes the original output.');
+  if(revision!==logRevision||state.result!==result||plan!==activePlan||selectedRepairs().join()!==ids.join())return;
+  download(archive,ids.length===1&&ids[0]==='font'?'converted-font-fallback.zip':'converted-adjusted.zip');
+  text('repairStatus','Copy prepared. Recompile it and inspect the PDF. The checklist and conversion report still describe the original ZIP.');
  }catch(e){
   if(revision===logRevision&&state.result===result)text('repairStatus',e.message);
- }finally{$('repairZip').disabled=false;}
+ }finally{if(activePlan===plan)$('repairZip').disabled=!selectedRepairs().length;}
 });
 
 function updateReadiness(){
