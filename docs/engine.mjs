@@ -1,5 +1,5 @@
-import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.5.1';
-import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.5.1';
+import {preflight,diagnosticMarkdown} from './diagnostics.mjs?v=2.6.0';
+import {decode as decodeText,encode,makeZip,normalizeCommentEncoding} from './zip.mjs?v=2.6.0';
 
 const decode=b=>decodeText(b).replace(/\r\n?/g,'\n');
 
@@ -1569,6 +1569,32 @@ export function convert(source,target,sourceMain,targetMain,options={}){
     notes.push('Mapped venue author separators to standard article author blocks, retaining affiliations and footnotes.');
    }
   }
+  // NeurIPS / ICLR supply \And and \AND. IEEEtran has neither.
+  // Map only flat, standalone separators. Preserve each block and notes.
+  if(ti.className==='IEEEtran'&&['NeurIPS','ICLR'].includes(si.family)){
+   const content=authorTokens[0].args[0]||'',mask=scanMask(content);
+   const separators=[...mask.matchAll(/^[ \t]*\\(?:And|AND)[ \t]*$/gm)];
+   if(separators.length&&separators.length===(mask.match(/\\(?:And|AND)\b/g)||[]).length){
+    const blocks=[];
+    let start=0;
+    for(const sep of separators){
+     if(mask.slice(start,sep.index).trim())blocks.push(content.slice(start,sep.index).trim());
+     start=sep.index+sep[0].length;
+    }
+    if(mask.slice(start).trim())blocks.push(content.slice(start).trim());
+    const balanced=x=>{const m=scanMask(x);return group('{'+m+'}',0)?.end===m.length+2;};
+    if(blocks.length&&blocks.every(balanced)){
+     const rows=[];
+     for(let i=0;i<blocks.length;i+=2){
+      const cells=blocks.slice(i,i+2).map(b=>'\\parbox[t]{0.46\\textwidth}{\\centering\n'+b.replace(/\\\\\s*$/,'')+'\n}');
+      rows.push(cells.join('\\hspace{0.02\\textwidth}'));
+     }
+     author='\\author{\\parbox[t]{0.98\\textwidth}{\\centering\n'+rows.join('\\\\[4pt]\n')+'\n}}';
+     notes.push('Mapped standalone venue author separators into paired IEEE author blocks.');
+     warnings.push('Inspect the IEEE author rows, footnotes and affiliation layout in the rendered PDF.');
+    }
+   }
+  }
   // Standard article already assigns its own footnote symbols. Preserve
   // affiliation footnotes and remove only an explicit duplicated star.
   if(ti.family==='Article'&&ti.className==='article'&&si.family==='IEEE'){
@@ -1753,6 +1779,13 @@ export function convert(source,target,sourceMain,targetMain,options={}){
  const bibText=[allTex,...[...original.needed].filter(k=>/\.bbl$/i.test(k)).map(k=>decode(source.get(k)))].join('\n');
  const items=find(bibText,'bibitem');
  const numeric=items.length>0&&items.every(c=>!c.opts.length)&&!usesBibtex;
+ if(ti.className==='IEEEtran'&&!universal&&['NeurIPS','ICLR'].includes(si.family)&&
+    !['cite','natbib','biblatex'].some(n=>setup.names.has(n)||sourcePackages.has(n))&&
+    /\\cite[pt]\b/.test(usage)){
+  extra.push('\\usepackage[numbers,square]{natbib}');
+  notes.push('Restored numeric natbib support for citation commands inherited from the source style.');
+  warnings.push('Check numbered citations and the reference list against the IEEE venue requirements.');
+ }
  if(ti.family==='Article'&&ti.className==='article'&&!universal&&
     !setup.names.has('natbib')&&!sourcePackages.has('natbib')&&
     ['ICLR','NeurIPS'].includes(si.family)&&/\\cite[pt]\b/.test(scanMask(allTex))){

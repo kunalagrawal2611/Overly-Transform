@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.5.1">
-  <script type="module" src="app.mjs?v=2.5.1"></script>
+  <link rel="stylesheet" href="styles.css?v=2.6.0">
+  <script type="module" src="app.mjs?v=2.6.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -122,8 +122,8 @@
         <p>Static checks scan the converted source. Compile the ZIP in Overleaf, then inspect the PDF, page limits and identifying details.</p>
         <ul class="diagnostic-list" id="staticIssues"></ul>
         <details id="logPanel">
-          <summary>Analyze a LaTeX or BibTeX log</summary>
-          <p id="logHint">Choose the latest .log or .blg file, or paste compiler output. Analysis stays on this device. The report includes diagnostic text, which may contain personal details. Clear the log to exclude it. The ZIP stays unchanged.</p>
+          <summary>Analyze a LaTeX or BibTeX log and review repairs</summary>
+          <p id="logHint">Choose the latest .log or .blg file, or paste compiler output. Analysis stays on this device. The report includes diagnostic text, which may contain personal details. Clear the log to exclude it. Review proposed edits for standard articles and supported IEEEtran 1.8b and ICLR 2027 templates. Use a complete log for venue checks.</p>
           <div class="log-actions">
             <label class="button secondary small log-picker">Choose log file<input type="file" id="logInput" accept=".log,.blg,.txt" aria-label="Choose log file" aria-describedby="logHint"></label>
             <span id="logFileName">Up to 4 MiB</span>
@@ -135,12 +135,22 @@
             <span role="status" id="logStatus"></span>
           </div>
           <ul class="diagnostic-list" id="logIssues"></ul>
-          <div id="repairPanel" class="hidden">
-            <strong>Try a font expansion fix</strong>
-            <p>This copy loads <code>microtype</code> with <code>expansion=false</code> in the main file. Line breaks may change. Confirm the log belongs to this conversion before using the copy.</p>
-            <button type="button" class="button small secondary" id="repairZip">Download adjusted ZIP</button>
+          <section id="repairPanel" class="hidden" aria-labelledby="repairTitle">
+            <div class="diagnostic-head">
+              <h4 id="repairTitle">Suggested repairs</h4>
+              <span id="repairCount" aria-live="polite"></span>
+            </div>
+            <p id="repairIntro"></p>
+            <div id="repairList"></div>
+            <div id="repairActions">
+              <p>Only the main file’s preamble will change. Confirm that this log belongs to the converted ZIP. Recompile the copy and check the PDF. Other errors may remain.</p>
+              <div class="repair-buttons">
+                <button type="button" class="button small primary" id="repairZip">Download adjusted ZIP</button>
+                <button type="button" class="button small secondary" id="repairNotes">Save repair notes</button>
+              </div>
+            </div>
             <p id="repairStatus" role="status"></p>
-          </div>
+          </section>
           <p id="logCaution" class="hidden">Check that the log matches this project and revision. A PDF can still contain errors. Inspect the rendered pages before submission.</p>
         </details>
       </section>
@@ -179,6 +189,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.5.1</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.6.0</span></footer>
 </body>
 </html>

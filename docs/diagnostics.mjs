@@ -100,7 +100,7 @@ function category(s){
 // Traditional TeX logs report nested inputs as "(./parts/name.tex ... )".
 // Parentheses are also prose, so keep this evidence separate from explicit
 // file:line locations. Stop inferring on excessive nesting or incomplete lines.
-function inputTracker(){
+export function inputTracker(){
  const stack=[];
  let current='',disabled=false;
  return (s)=>{
