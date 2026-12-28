@@ -1,7 +1,7 @@
 // A read-only review of the exported project. Never execute TeX or reproduce
 // untrusted excerpts, names, file paths or log messages in the shared checklist.
-import {scanMask} from './engine.mjs?v=2.6.0';
-import {decode} from './zip.mjs?v=2.6.0';
+import {scanMask} from './engine.mjs?v=2.7.0';
+import {decode} from './zip.mjs?v=2.7.0';
 
 const PER_FILE=2*1024*1024,TOTAL=12*1024*1024,LIMIT=40;
 function bucket(){return {total:0,items:[]};}
@@ -154,7 +154,7 @@ function identity(s,b,file,line,source,names){
 // Keep resource use independent of the number of log edits. Store only ranges
 // for standard environments. Unqualified log lines can have multiple matches.
 export function scanSubmission(files,report,original=''){
- const privacy=bucket(),format=bucket(),width=bucket(),ranges=new Map(),sources=new Set();
+ const privacy=bucket(),format=bucket(),width=bucket(),ranges=new Map(),sources=new Set(),lengths=new Map();
  let remaining=TOTAL,scanned=0,skipped=0;
  const anon=report.mode==='anonymous';
  const names=anon?bylines(original):null;
@@ -171,7 +171,7 @@ export function scanSubmission(files,report,original=''){
   const bib=/\.(bib|bbl)$/i.test(name);
   if(raw.length-raw.replaceAll('\n','').length>100000){skipped++;scanned--;continue;}
   const source=raw.split('\n'),masked=bib?null:scanMask(raw).split('\n');
-  if(!bib)sources.add(name);
+  if(!bib){sources.add(name);lengths.set(name,source.length);}
   const stack=[],spans=[];
   for(let i=0;i<source.length;i++){
    const n=i+1;
@@ -197,7 +197,7 @@ export function scanSubmission(files,report,original=''){
   // Never extend an unmatched delimiter through the rest of the file.
   if(spans.length)ranges.set(name,spans);
  }
- return {privacy,format,width,ranges,sources,scanned,skipped};
+ return {privacy,format,width,ranges,sources,lengths,scanned,skipped};
 }
 
 function overflowLocation(d,scan){
@@ -260,15 +260,16 @@ export function assessReadiness(r,scan,{limit='',count=''}={}){
  for(const d of log?.issues||[]){
   if(references.has(d.code))add(refs,'Log · '+(d.code==='bibliography'&&d.severity==='warning'?'Bibliography tool warning. Check the full log.':descriptions[d.code]),d.file,d.line);
   else if(d.code==='overflow'||d.code==='underfull'){
-   const {file,kind,evidence}=overflowLocation(d,scan);
+   const mismatch=log.multipleRuns||log.pdfSummaries>1||(log.root&&log.root!==r.main&&log.root+'.tex'!==r.main);
+   const {file,kind,evidence}=mismatch?{file:'',kind:'Layout',evidence:' Check the log and project match.'}:overflowLocation(d,scan);
    const repeated=d.occurrences>1?' Reported '+d.occurrences+' times.':'';
    const amount=d.message.match(/\b\d{1,6}(?:\.\d{1,8})?\s*pt\b/i)?.[0];
    if(d.code==='underfull'){
-    add(width,kind+' · Underfull '+(/\\vbox/.test(d.message)?'vertical':'horizontal')+' box. Check for loose spacing.'+evidence+repeated,file,d.line);
+    add(width,kind+' · Underfull '+(/\\vbox/.test(d.message)?'vertical':'horizontal')+' box. Check for loose spacing.'+evidence+repeated,file,mismatch?null:d.line);
     continue;
    }
    const what=/Float too large/i.test(d.message)?'Oversized float':/\\vbox/.test(d.message)?'Vertical overflow':'Horizontal overflow';
-   add(width,kind+' · '+what+(amount?' ('+amount+')':'')+'. Inspect the PDF at this location.'+evidence+repeated,file,d.line);
+   add(width,kind+' · '+what+(amount?' ('+amount+')':'')+'. Inspect the PDF at this location.'+evidence+repeated,file,mismatch?null:d.line);
   }else if(d.code==='missing-glyph'){
    const n=d.occurrences||1;
    add(build,'Log · Missing character in a font.'+(n>1?' Reported '+n+' times.':'')+' Check text and mathematical symbols in the PDF.',d.file,d.line);
@@ -320,7 +321,7 @@ export function locationOf(d,r,privateView=false){
  return [file+(privateView&&i>=0?' · '+d.file:''),d.line&&Number.isSafeInteger(d.line)?'line '+d.line:''].filter(Boolean).join(' · ');
 }
 export function readinessMarkdown(result,report){
- const out=['# Submission readiness review','','Overleaf Transform v2.6.0 · '+(result.mode==='anonymous'?'Anonymous review':'Named submission'),'',result.summary,'',result.coverage,
+ const out=['# Submission readiness review','','Overleaf Transform v2.7.0 · '+(result.mode==='anonymous'?'Anonymous review':'Named submission'),'',result.summary,'',result.coverage,
   'This review covers the original converted ZIP. No compilation was performed by the checker. Any imported log is unverified.',
   'File numbers refer to the Included project files list. Names, paths, source excerpts and raw log messages are omitted.'];
  for(const s of result.sections){
