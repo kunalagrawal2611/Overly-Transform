@@ -1,3 +1,19 @@
+# Overleaf Transform 2.7.0
+
+December 27, 2026 · Layout review and selective repairs
+
+- Import a successful compiler log to locate overflows in the converted source. Filter by object type and export a grouped report that omits filenames, manuscript text and raw messages.
+- Preview line breaks for supported equations, proportional resizing for tables and figures, and full-width placement for eligible IEEE tables. Choose individual changes and download a separate ZIP. The original conversion stays available.
+- Check complete package names in grouped and option-bearing declarations before proposing a change. Similar package names no longer qualify as amsmath or graphicx.
+
+## Validation and limits
+
+All 19 fictional projects compiled on Overleaf during release testing. The six original logs reproduced all 13 adjusted projects. The combined Article example went from four overflows to zero. The equation numbers and references stayed intact.
+
+Review the PDF after recompiling. Fitting a table can make its text small, and both full-width IEEE examples added a page. The layout examples deliberately retain a long label and an unsupported equation for manual review. A matching filename does not prove the log came from the current source.
+
+---
+
 # Overleaf Transform 2.6.0
 
 December 27, 2026 · Log-guided LaTeX repairs
