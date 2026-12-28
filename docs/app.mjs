@@ -1,8 +1,10 @@
-import {planTemplateRepairs} from './repairs.mjs?v=2.6.0';
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.6.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.6.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode} from './zip.mjs?v=2.6.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.6.0';
+import {planResizes} from './resize.mjs?v=2.7.0';
+import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.7.0';
+import {planTemplateRepairs} from './repairs.mjs?v=2.7.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.7.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.7.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.7.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.7.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -305,7 +307,205 @@ function renderFindings(id,issues,omitted=0){
  }
 }
 
+let layoutReview=null,layoutPage=0;
+const layoutPageSize=6;
+const filters={
+ all:['All groups',()=>true],overflow:['Overflow',x=>!x.loose],spacing:['Loose spacing',x=>x.loose],
+ tables:['Tables',x=>x.kind==='Table'],figures:['Figures',x=>x.kind==='Figure'],
+ math:['Equations',x=>x.kind==='Equation'],prose:['Paragraphs',x=>x.kind==='Paragraph'],
+ unplaced:['No source match',x=>!x.file]
+};
+function renderLayout(review){
+ layoutReview=review;
+ if(!review.rows.length)return;
+ text('layoutSummary',layoutSummary(review));
+ text('layoutHelp',review.caution+(review.omitted?' '+review.omitted+' additional notices omitted. Check the full log.':''));
+ const menu=$('layoutFilter');
+ menu.replaceChildren();
+ for(const [key,[name,accept]] of Object.entries(filters)){
+  const n=review.rows.filter(accept).length;
+  if(n)menu.add(new Option(name+' ('+n+')',key));
+ }
+ show('layoutPanel');
+ displayLayout(0);
+}
+function displayLayout(page){
+ if(!layoutReview)return;
+ const rows=layoutReview.rows.filter(filters[$('layoutFilter').value][1]);
+ const list=$('layoutList');
+ const start=page*layoutPageSize,end=Math.min(start+layoutPageSize,rows.length);
+ if(page<0||start>=rows.length)return;
+ layoutPage=page;
+ list.replaceChildren();
+ for(const x of rows.slice(start,end)){
+  const item=document.createElement('li'),head=document.createElement('div');
+  const title=document.createElement('strong'),amount=document.createElement('span');
+  title.textContent=(x.kind==='Unresolved'?'':x.kind+' · ')+x.title;
+  amount.textContent=x.loose?'Spacing':points(x.amount);
+  head.append(title,amount);
+  if(!x.loose)item.className='excess';
+  const loc=document.createElement('p'),hint=document.createElement('p');
+  loc.className='layout-location';
+  loc.textContent=[x.file,x.range,x.basis,x.count+' notice'+(x.count===1?'':'s')].filter(Boolean).join(' · ');
+  hint.textContent=x.hint;
+  item.append(head,loc,hint);
+  if(x.file){
+   const details=document.createElement('details'),label=document.createElement('summary'),pre=document.createElement('pre');
+   label.textContent='Inspect converted source';
+   details.append(label,pre);
+   details.addEventListener('toggle',()=>{
+    if(!details.open||pre.textContent||!details.isConnected)return;
+    const lines=decode(state.result.files.get(x.file)).replace(/\r\n?/g,'\n').split('\n');
+    const from=Math.max(1,x.line-2),to=Math.min(lines.length,x.end+2);
+    pre.tabIndex=0;
+    pre.setAttribute('aria-label','Converted source around '+x.range);
+    for(let i=from;i<=to;i++){
+     if(to-from>16&&i===from+7){pre.append('…\n');i=to-7;}
+     const row=document.createElement(i>=x.line&&i<=x.end?'mark':'span');
+     const s=lines[i-1];
+     row.textContent=String(i).padStart(4)+'  '+s.slice(0,400)+(s.length>400?'…':'')+'\n';
+     pre.append(row);
+    }
+    const mark=pre.querySelector('mark');
+    if(mark)pre.scrollTop=Math.max(0,mark.getBoundingClientRect().top-pre.getBoundingClientRect().top-48);
+   });
+   item.append(details);
+  }
+  list.append(item);
+ }
+ text('layoutShowing','Groups '+(start+1)+'–'+end+' of '+rows.length);
+ $('layoutPrev').disabled=!page;
+ $('layoutNext').disabled=end===rows.length;
+ show('layoutPages',rows.length>layoutPageSize);
+}
+$('layoutFilter').addEventListener('change',()=>displayLayout(0));
+for(const [id,step] of [['layoutPrev',-1],['layoutNext',1]]){
+ $(id).addEventListener('click',()=>{
+  displayLayout(layoutPage+step);
+  $('layoutShowing').focus();
+ });
+}
+$('layoutSave').addEventListener('click',()=>{
+ if(layoutReview)download(new Blob([layoutMarkdown(layoutReview)],{type:'text/markdown'}),'layout-review.md');
+});
+
+let resizePlan=null,resizeRevision=0;
+function selectedSizes(){
+ return [...$('sizeList').querySelectorAll('input:checked')].map(c=>c.value);
+}
+function updateSizes(){
+ resizeRevision++;
+ const ids=selectedSizes(),n=ids.length;
+ const sizing=resizePlan.changes.some(c=>c.kind!=='Equation'&&ids.includes(c.id));
+ const math=resizePlan.changes.some(c=>c.kind==='Equation'&&ids.includes(c.id));
+ text('sizeDownload',math||!resizePlan.setup?'Download layout ZIP':'Download resized ZIP');
+ if(resizePlan.setup)text('sizeSetupLabel',(sizing?'Included':'Only for tables and figures')+' · main file before line '+resizePlan.at);
+ text('sizeCount',n+' of '+resizePlan.changes.length+' selected');
+ text('sizeStatus','');
+ $('sizeDownload').disabled=!n;
+}
+function renderSizes(plan){
+ show('sizePanel');
+ const math=plan.changes.some(c=>c.kind==='Equation');
+ const sizing=!!plan.setup;
+ text('sizeIntro',plan.reason||[
+  math?'Break long equations across lines at the original font size.':'',
+  sizing?'Tables and figures wider than the available line scale proportionally to 98% of its width.':''
+ ].filter(Boolean).join(' '));
+ if(!plan.changes.length)return;
+ resizePlan=plan;
+ text('sizeWarning',['Check the PDF and page count after compiling.',math?'Verify the math, numbering and references.':'',sizing?'Check table and figure text size.':''].filter(Boolean).join(' '));
+ text('sizeManual',plan.note||'');
+ show('sizeManual',!!plan.note);
+ show('sizeSetupDetails',sizing);
+ $('sizeSetupDetails').open=false;
+ text('sizeSetup',plan.setup);
+ for(const c of plan.changes){
+  const item=document.createElement('li'),label=document.createElement('label');
+  const choice=document.createElement('input'),title=document.createElement('strong'),meta=document.createElement('span');
+  choice.type='checkbox';choice.value=c.id;
+  choice.addEventListener('change',updateSizes);
+  title.textContent=c.kind+' · '+points(c.amount)+' over';
+  const loc=c.start===c.end?'line '+c.start:'lines '+c.start+'–'+c.end;
+  meta.textContent=c.file+' · '+loc+' · '+c.basis;
+  label.append(choice,title,meta);
+  item.append(label);
+  item.dataset.kind=c.kind;
+  if(c.kind==='Equation'){
+   const method=document.createElement('p');
+   method.textContent=c.method+' · '+c.rows+' lines';
+   item.append(method);
+  }
+  if(c.span){
+   const mode=document.createElement('select'),option=document.createElement('label'),note=document.createElement('p');
+   option.className='size-mode';option.append('Table width',mode);
+   mode.add(new Option('Fit current column','fit'));
+   mode.add(new Option('Use both columns','span'));
+   mode.dataset.id=c.id;
+   const explain=()=>{note.textContent=mode.value==='span'
+    ?'Change table to table* on lines '+c.span.first+' and '+c.span.last+'. The table may move and increase the page count. Scale only if wider than both columns.'
+    :'Keep the current placement. Wide tables can shrink considerably.';};
+   mode.addEventListener('change',()=>{explain();updateSizes();});
+   explain();
+   item.append(option,note);
+  }
+  const details=document.createElement('details'),summary=document.createElement('summary');
+  summary.textContent='Preview source changes';
+  details.append(summary);
+  for(const [heading,value] of [['Before',c.before],['After',c.after]]){
+   const block=document.createElement('pre'),caption=document.createElement('strong');
+   caption.textContent=heading;block.tabIndex=0;block.setAttribute('aria-label',heading);
+   if(heading==='After'&&c.kind==='Equation'){
+    for(const part of value.split(/(\\(?:begin|end)\{gathered\}|\\\\|\{\}(?=[+\-\\]))/g)){
+     if(part==='\\\\'||part==='{}'||/^\\(?:begin|end)\{gathered\}$/.test(part)){
+      const mark=document.createElement('mark');mark.textContent=part;block.append(mark);
+     }else block.append(part);
+    }
+   }else if(heading==='After'){
+    const pos=value.indexOf(c.before);
+    const prefix=document.createElement('mark'),suffix=document.createElement('mark');
+    prefix.textContent=value.slice(0,pos);suffix.textContent=value.slice(pos+c.before.length);
+    block.append(prefix,c.before,suffix);
+   }else block.textContent=value;
+   details.append(caption,block);
+  }
+  item.append(details);
+  $('sizeList').append(item);
+ }
+ show('sizeControls');
+ updateSizes();
+}
+$('sizeDownload').addEventListener('click',async()=>{
+ const plan=resizePlan,result=state.result,revision=resizeRevision,ids=selectedSizes();
+ if(!plan||!result||!ids.length)return;
+ const current=()=>revision===resizeRevision&&result===state.result&&plan===resizePlan;
+ $('sizeDownload').disabled=true;
+ try{
+  const spans=[...$('sizeList').querySelectorAll('select')].filter(s=>s.value==='span'&&ids.includes(s.dataset.id)).map(s=>s.dataset.id);
+  const {archive}=await makeProjectZip(plan.apply(ids,spans),result.report.main);
+  if(!current())return;
+  const math=plan.changes.some(c=>c.kind==='Equation'&&ids.includes(c.id));
+  download(archive,math?'converted-layout.zip':'converted-resized.zip');
+  text('sizeStatus','Copy prepared. Compile it separately and check the PDF. This review still describes the original ZIP.');
+ }catch(e){if(current())text('sizeStatus',e.message);}
+ finally{if(current())$('sizeDownload').disabled=false;}
+});
+
 function resetAnalysis(){
+ resizeRevision++;
+ resizePlan=null;
+ show('sizePanel',false);
+ show('sizeControls',false);
+ $('sizeList').replaceChildren();
+ for(const id of ['sizeIntro','sizeManual','sizeWarning','sizeStatus','sizeCount','sizeSetupLabel','sizeSetup'])text(id,'');
+ $('sizeDownload').disabled=true;
+ layoutReview=null;
+ show('layoutPanel',false);
+ $('layoutList').replaceChildren();
+ $('layoutFilter').replaceChildren();
+ text('layoutSummary','');
+ text('layoutShowing','');
+ text('layoutHelp','');
  logRevision++;
  if(state.result){delete state.result.report.log;updateReadiness();}
  $('logIssues').replaceChildren();
@@ -341,12 +541,17 @@ async function analyzeCurrentLog(){
   updateReadiness();
   text('logStatus',logSummary(log));
   $('logStatus').classList.toggle('needs-review',!!(log.errors||log.warnings));
+  renderLayout(analyzeLayout(log,state.result.scan,state.result.report));
   renderFindings('logIssues',log.issues,log.omitted);
   show('logCaution');
   if(log.errors){
    const result=state.result;
    const plan=await planTemplateRepairs(result.files,result.report,$('logText').value);
    if(revision===logRevision&&result===state.result)renderRepairs(result,plan);
+  }else if(layoutReview.rows.some(x=>!x.loose&&x.axis==='horizontal'&&['Equation','Table','Figure'].includes(x.kind))){
+   const result=state.result;
+   const plan=await planResizes(result.files,result.report,$('logText').value);
+   if(revision===logRevision&&result===state.result)renderSizes(plan);
   }
  }catch(e){if(revision===logRevision)logError(e.message);}
 }
@@ -413,7 +618,7 @@ function renderRepairs(result,plan){
 $('repairNotes').addEventListener('click',()=>{
  const ids=selectedRepairs();
  if(!activePlan||!ids.length)return;
- const lines=['# Proposed preamble changes','','Overleaf Transform v2.6.0 · '+activePlan.profile,'',
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.7.0 · '+activePlan.profile,'',
   'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
  for(const c of activePlan.changes)if(ids.includes(c.id)){
   lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',

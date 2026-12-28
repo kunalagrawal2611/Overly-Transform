@@ -1,7 +1,7 @@
 // A log can select a rule, never supply edits or a package name.
-import {encode} from './zip.mjs?v=2.6.0';
-import {scanMask,fontRepair} from './engine.mjs?v=2.6.0';
-import {inputTracker,analyzeLog} from './diagnostics.mjs?v=2.6.0';
+import {encode} from './zip.mjs?v=2.7.0';
+import {scanMask,fontRepair} from './engine.mjs?v=2.7.0';
+import {inputTracker,analyzeLog} from './diagnostics.mjs?v=2.7.0';
 
 const rules=[
  {id:'booktabs',commands:['toprule','midrule','bottomrule','cmidrule','addlinespace'],title:'Table rules',effect:'Check row spacing and rule widths.'},
@@ -94,9 +94,12 @@ function eligible(files,report){
  const known=Object.keys(venueFiles[report.target.family]||{});
  return ![...files.keys()].some(f=>/\.(cls|sty|def|cfg|clo|ltx)$/i.test(f)&&!known.includes(f));
 }
-export async function planTemplateRepairs(files,report,raw){
+export async function verifyRepairTemplate(files,report){
  const {family,className,style}=report.target||{};
- if(family!=='IEEE'&&family!=='ICLR')return planRepairs(files,report,raw);
+ if(family!=='IEEE'&&family!=='ICLR'){
+  if(family==='Article'&&className==='article'&&eligible(files,report))return {verified:new Map()};
+  return stop(mismatch);
+ }
  if(!eligible(files,report)||(family==='IEEE'?className!=='IEEEtran':className!=='article'||style!=='iclr2027_conference'))return stop(mismatch);
  if(!globalThis.crypto?.subtle)return stop('This browser cannot verify the template files. Open the offline HTML or use HTTPS.');
  const expected=venueFiles[family],verified=new Map();
@@ -113,7 +116,12 @@ export async function planTemplateRepairs(files,report,raw){
   if(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')!==expected[name])return stop(mismatch);
   verified.set(name,exact);
  }
- return makePlan(files,report,raw,verified);
+ return {verified};
+}
+export async function planTemplateRepairs(files,report,raw){
+ if(!['IEEE','ICLR'].includes(report.target?.family))return planRepairs(files,report,raw);
+ const check=await verifyRepairTemplate(files,report);
+ return check.verified?makePlan(files,report,raw,check.verified):check;
 }
 
 export function planRepairs(files,report,raw){

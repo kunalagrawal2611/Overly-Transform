@@ -1,3 +1,4 @@
+import {layoutCollector} from './layout.mjs?v=2.7.0';
 // Shared by the browser and Node. Treat project contents and logs as data.
 export const LOG_LIMIT=4*1024*1024;
 const guidance={
@@ -136,7 +137,8 @@ export function analyzeLog(raw){
  let errors=0,warnings=0,pages=null,recognized=false;
  const issues=[],seen=new Map(),counts={};
  let pdfSummaries=0;
- const track=inputTracker();
+ const track=inputTracker(),layout=layoutCollector();
+ let root='',runs=0,roots=0;
  const lines=raw.replace(/\r\n?/g,'\n').split('\n',150001);
  if(lines.length>150000)throw Error('Log exceeds 150,000 lines. Paste the relevant section.');
  function add(code,message,file,line,severity='error',contextFile=''){
@@ -159,6 +161,11 @@ export function analyzeLog(raw){
   const context=track(lines[i]);
   const s=lines[i].slice(0,2048).trim();
   if(!s)continue;
+  if(/^This is (?:pdfTeX|XeTeX|Lua(?:HB)?TeX|TeX)\b/i.test(s))runs++;
+  if(/^\*\*(?! Conference Paper \*\*$|\*+$| WARNING: Ignoring useless \\section in Appendix \(line \d+\)\.$).{1,620}$/.test(s)){
+   roots++;
+   root=s.slice(2).trim().replace(/^"|"$/g,'').replace(/^\.\//,'');
+  }
   if(/^This is (?:pdfTeX|XeTeX|Lua(?:HB)?TeX|BibTeX|TeX)\b/i.test(s))recognized=true;
   if(/^Output written on /.test(s)){
    const match=(s+(lines[i+1]||'').slice(0,120)).match(/\.pdf\s*\((\d+) pages?\b/i);
@@ -172,8 +179,10 @@ export function analyzeLog(raw){
   let line=Number(loc?.[2]||s.match(/(?:input line|at lines?|detected at line)\s+(\d+)/i)?.[1])||null;
   const following=(lines[i+1]||'').slice(0,240);
   if(/^(?:Overfull|Underfull) \\[hv]box\b|^LaTeX Warning: Float too large/.test(msg)){
-   const full=joinedWarning(msg,following);
+   const full=/\bat lines?\s+\d+--$/.test(msg)&&/^\d+\s*$/.test(following)
+    ?msg+following:joinedWarning(msg,following);
    line??=Number(full.match(/(?:input line|at lines?|detected at line)\s+(\d+)/i)?.[1])||null;
+   layout.record(full,file,context,line);
    add(/^Underfull/.test(msg)?'underfull':'overflow',full,file,line,'warning',file?'':context);continue;
   }
   if(/^Missing character:\s*There is no\b/i.test(msg)){
@@ -212,7 +221,7 @@ export function analyzeLog(raw){
   }
  }
  issues.sort((a,b)=>Number(a.severity!=='error')-Number(b.severity!=='error'));
- return {errors,warnings,pages,pdfSummaries,counts,recognized:recognized||!!issues.length,issues,omitted:errors+warnings-issues.length};
+ return {errors,warnings,pages,pdfSummaries,root,multipleRuns:runs>1||roots>1,layout:layout.finish(),counts,recognized:recognized||!!issues.length,issues,omitted:errors+warnings-issues.length};
 }
 
 export function logSummary(log){

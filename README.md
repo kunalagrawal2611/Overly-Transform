@@ -4,9 +4,47 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-## Automated LaTeX error repair · v2.6.0
+## Review and fix layout overflows · v2.7.0
 
-Use the web app above or download the [offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.6.0/Overleaf_Transform_v2.6.0_Offline.zip), extract it and open the HTML file. Conversion and log analysis run in your browser.
+Use the web app above or download the [offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.7.0/Overleaf_Transform_v2.7.0_Offline.zip), extract it and open the HTML file. Conversion and log analysis run in your browser.
+
+1. Convert a project, download its ZIP and compile it separately. Import the full successful log for that exact conversion in **Compilation diagnostics**.
+2. In **Layout review**, filter warnings and inspect their source lines. A line number can identify the end of a display. Confirm the revision and location before editing.
+3. In **Preview layout repairs**, expand the before and after views. Select only the changes you want. All layout choices start unchecked.
+4. Download the adjusted ZIP. Recompile and inspect readability, page count, equation numbering and references. Keep the original ZIP as the baseline. The diagnostic panel still describes that original.
+
+A matching log is required for suggestions. The browser checks the root, compiler summary and template, but cannot establish log completeness or the exact source revision. Use the complete log from one run. Mixed runs and mismatched roots pause source matching.
+
+### Equation line breaks
+
+Compile the converted ZIP and import the full successful log from that exact version. In **Preview layout repairs**, inspect the suggested LaTeX and select each change separately. When at least one equation is selected, **Download layout ZIP** exports a separate copy. You can combine these changes with table and figure edits.
+
+The planner keeps the display environment and inserts an amsmath gathered block. It places independent definitions on separate lines or continues an expression at a top-level operator without scaling the formula. It requires an explicit amsmath import. The existing conversion option for wide matrix and vector displays is independent of this log-based review.
+
+Complex alignments, manually tagged displays, ambiguous locations and unsupported constructs can still be inspected in Layout review. Check mathematical meaning, numbering, cross-references and page count after compiling. The preview cannot measure the typeset width or verify a log's exact revision.
+
+### Fit tables and figures
+
+1. Convert the project, compile the converted ZIP and import that exact build’s full log in **Compilation diagnostics**.
+2. Under **Preview layout repairs**, inspect the shared preamble addition and the before and after source for each candidate. All choices start unchecked. Select the objects to change. For eligible two-column IEEE tables, you can choose **Use both columns** to allow more space.
+3. Choose **Download resized ZIP** and compile that copy separately. The original conversion and its diagnostics remain available. Compare both PDFs for readability, page count, figure labels and venue requirements.
+
+LaTeX measures the selected content once and scales it proportionally to 98% of the line width only when it overflows. Captions stay outside the wrapper. Using both columns changes an eligible table to a starred float and may add a page. Fitting a wide table into one column can make text too small.
+
+A supported project must pass all 11 preservation checks. The planner requires a complete successful log and a matching root, class and supported template. A filename cannot verify the exact revision. At most 40 objects are offered. Simple centered tables, single images and certain boxed panel rows are eligible. Check complex objects, nonstandard environments and ambiguous lines manually. Return to the original conversion to revise your selection.
+
+### Layout report
+
+The layout report is read-only. Resizing requires a separate selection and download.
+
+1. Convert a project and compile the exported ZIP. In **Compilation diagnostics**, import that build’s full log.
+2. When the log contains overfull boxes, oversized floats or underfull boxes, **Layout review** groups repeated notices by type and location. The numbers in the filter count groups. The summary counts individual notices. The largest measured excess appears first. Underfull boxes indicate loose spacing and may be harmless.
+3. Filter by object type and choose **Inspect converted source**. Highlighting follows the compiler’s line numbers, which can point to the end of a block. Inferred filenames come from nested TeX inputs. Verify the block in the PDF before editing.
+4. Choose **Save layout report** to export the grouped review with file numbers. The report omits filenames, source text and raw log messages. The general conversion report may contain those details.
+
+Source matching pauses for mixed runs or a different main file. A matching filename alone cannot establish the revision. Output-routine notices without a source location stay unassigned. Group details are limited to 2,000 groups. The source scan skips unsupported files, files over 2 MiB, files above 100,000 lines and data beyond the 12 MiB scan budget. Saving the report leaves the project unchanged.
+
+## Automated LaTeX error repair
 
 1. Convert a manuscript to a standard article, a supported IEEEtran template or the tested ICLR 2027 template. Download the ZIP.
 2. Compile it and import the current compiler log in **Compilation diagnostics**. Review the file, line and exact proposed preamble changes.
@@ -180,12 +218,14 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/styles.css` — responsive interface.
 - `docs/app.mjs` — archive input, settings, display and downloads.
 - `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
+- `docs/layout.mjs` — grouping, measurement, source matching and layout report.
 - `docs/repairs.mjs` — compiler evidence, bounded package rules and copy-only repairs.
 - `docs/readiness.mjs` — submission checks, page comparisons and checklist export.
 - `docs/diagnostics.mjs` — static findings, compiler log analysis and suggested fixes.
 - `docs/zip.mjs` — ZIP32 reading, safety bounds, decompression and export.
 - `tests/test-engine.mjs` — synthetic conversion and archive tests.
 - `tests/test-reliability.mjs` and `tests/stress-fixture.mjs` — stress cases and log-reader regressions.
+- `tests/test-layout.mjs` — layout location, grouping, privacy and long logs.
 - `tests/test-repairs.mjs` — repair selection, output integrity and rejection cases.
 - `tests/test-readiness.mjs` — source, privacy, log, layout and export cases.
 - `tests/test-archives.mjs` — ZIP32 validation and streaming archive tests.
