@@ -1,8 +1,8 @@
-import {requireExportId,hasExportTag} from './exportid.mjs?v=2.8.0';
+import {requireExportId,hasExportTag} from './exportid.mjs?v=2.9.0';
 // Only numeric coordinates, counts and fixed labels may leave this module.
 // The revision is supplied by the user. No TeX is executed or inferred from a log.
-import {analyzeLog} from './diagnostics.mjs?v=2.8.0';
-import {points} from './layout.mjs?v=2.8.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.9.0';
+import {points} from './layout.mjs?v=2.9.0';
 
 function readBuild(value,report,side){
  const other=new Map();
@@ -160,7 +160,10 @@ export function comparisonMetrics(result){
 }
 export const comparisonCaution='Counts refer to notices. Repeated groups show the largest excess. Locations are estimates. Confirm the log belongs to this exact copy and inspect the PDF.';
 export function comparisonMarkdown(result){
- return ['# Layout comparison','','Export ID matched the latest layout download. Later edits to that ZIP cannot be detected.','',comparisonSummary(result),'',result.edits+' selected edit'+(result.edits===1?'':'s')+' · '+result.spanning+' spanning table'+(result.spanning===1?'':'s'),'',
+ const verification=result.recovered
+  ? (result.checksumVerified?'Recovery checksum, reconstructed files and export ID matched.':'Compatibility mode. Reconstructed files and export ID matched. No saved checksum.')+' Edits made outside these ZIPs cannot be ruled out.'
+  : 'Export ID matched the latest layout download. Later edits to that ZIP cannot be detected.';
+ return ['# Layout comparison','',verification,'',comparisonSummary(result),'',result.edits+' selected edit'+(result.edits===1?'':'s')+' · '+result.spanning+' spanning table'+(result.spanning===1?'':'s'),'',
   '| Measure | Original | Adjusted |','| --- | ---: | ---: |',...comparisonMetrics(result).map(row=>'| '+row.join(' | ')+' |'),'',
   '| Status | Warning | Original | Adjusted |','| --- | --- | --- | --- |',...comparisonRows(result).map(row=>'| '+row.join(' | ')+' |'),'',
   comparisonCaution,'File numbers follow the original project file list. This report omits paths, source text and diagnostic messages.',''].join('\n');
