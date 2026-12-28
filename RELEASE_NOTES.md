@@ -1,3 +1,21 @@
+# Overleaf Transform 2.8.0
+
+December 28, 2026
+
+## Compare recompiled layouts
+
+- Download selected layout edits, compile that ZIP separately and import its full log in the same browser tab. The app compares the original and adjusted builds.
+- Review resolved, remaining and new warnings alongside page counts. Uncertain locations are flagged for review. Save a Markdown summary without paths, source excerpts, raw diagnostic text or the export ID.
+- Each layout download has a fresh ID. The app rejects missing, duplicate and mismatched IDs, including logs from a previous download of the same edits. The original conversion remains unchanged.
+
+Keep the tab open. An ID match helps prevent accidental mix-ups. It cannot detect later edits to the ZIP or a copied marker. Inspect the PDF for readability, equation numbering and page limits.
+
+## Validation
+
+The release candidate compiled eight fictional projects on Overleaf with pdfLaTeX. All six matching logs passed and all 42 incorrect pairings were rejected. The combined article went from four overflows to zero. Spanning an IEEE table added one page and left two known overflows for manual review.
+
+---
+
 # Overleaf Transform 2.7.0
 
 December 27, 2026 · Layout review and selective repairs

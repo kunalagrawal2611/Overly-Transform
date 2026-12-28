@@ -106,3 +106,25 @@ assert.equal(similarlyNamed.setup,'\\usepackage{graphicx}\n'+p.setup);
 const grouped=await plan(src.replace('{graphicx}',' [pdftex] { color, graphicx }'));
 assert.equal(grouped.setup,p.setup);
 console.log('PASS Prevent partial graphics package matches and duplicate grouped imports');
+
+{
+ const original=files(src),p=await planResizes(original,report,log);
+ const ids=p.changes.map(c=>c.id),one=p.exportCopy(ids),two=p.exportCopy(ids);
+ assert.match(one.exportId,/^[a-f0-9]{32}$/);
+ assert.notEqual(one.exportId,two.exportId);
+ const tag='\\typeout{OT-Layout-Copy: '+one.exportId+'}';
+ const main=decode(one.files.get(report.main)),unmarked=decode(p.apply(ids).get(report.main));
+ assert(main.includes(tag+'\\begin{document}'));
+ assert.equal(main.replace(tag,''),unmarked);
+ assert.equal(main.split('\n').length,unmarked.split('\n').length);
+ assert.deepEqual(original,files(src));
+ assert.deepEqual(one.files.get('plot.pdf'),original.get('plot.pdf'));
+ assert.throws(()=>p.exportCopy([]));
+ assert.throws(()=>p.exportCopy(ids,[ids[0]]));
+ console.log('PASS Each layout export gets a new ID without changing pagination inputs, other assets or the source ZIP');
+ const crlf=await plan(src.replaceAll('\n','\r\n'));
+ const copy=crlf.exportCopy([crlf.changes[0].id]);
+ assert(!/(^|[^\r])\n/.test(decode(copy.files.get(report.main))));
+ assert.equal((await plan(src+'% OT-Layout-Copy: stale')).changes.length,0);
+ console.log('PASS Existing ID guard and CRLF preservation');
+}

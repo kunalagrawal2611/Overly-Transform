@@ -1,7 +1,7 @@
 // A log can select a rule, never supply edits or a package name.
-import {encode} from './zip.mjs?v=2.7.0';
-import {scanMask,fontRepair} from './engine.mjs?v=2.7.0';
-import {inputTracker,analyzeLog} from './diagnostics.mjs?v=2.7.0';
+import {encode} from './zip.mjs?v=2.8.0';
+import {scanMask,fontRepair} from './engine.mjs?v=2.8.0';
+import {inputTracker,analyzeLog} from './diagnostics.mjs?v=2.8.0';
 
 const rules=[
  {id:'booktabs',commands:['toprule','midrule','bottomrule','cmidrule','addlinespace'],title:'Table rules',effect:'Check row spacing and rule widths.'},

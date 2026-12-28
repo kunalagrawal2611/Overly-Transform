@@ -4,14 +4,31 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-## Review and fix layout overflows · v2.7.0
+**Version 2.8.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.8.0/Overleaf_Transform_v2.8.0_Offline.zip)
 
-Use the web app above or download the [offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.7.0/Overleaf_Transform_v2.7.0_Offline.zip), extract it and open the HTML file. Conversion and log analysis run in your browser.
+Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
+
+## Compare a recompiled layout copy
+
+1. Convert the source ZIP with its target template. Compile the original output and import the full successful log in **Compilation diagnostics**.
+2. In **Preview layout repairs**, select at least one supported equation, table or figure edit. Download the adjusted ZIP. The comparison panel shows its filename with the first eight characters of its ID. Leave this browser tab open with the same choices.
+3. Compile that exact ZIP separately using the same compiler. In **Compare the recompiled copy**, choose or paste its full log. Keep the original log above.
+4. Check page count, overflow, loose spacing and other warnings. **Save comparison report** exports all groups to Markdown using file numbers from the original project. It omits the export ID, source paths, excerpts and raw compiler messages.
+
+**Resolved** means a notice no longer appears at the mapped location. **Remaining** means it still appears, even if its width changed. **New** means the adjusted build has an unmatched notice. A larger measured excess gets a separate flag. Uncertain locations can require manual review on either side. Repeated groups show the largest excess. The original checklist and ZIP stay unchanged.
+
+The app compares successful layout exports. It does not compare package repair builds that start with errors. The app uses the selected changes to account for shifted lines and treats a rewritten block as one location. It checks the root, engine, class, detected inputs and resizing setup. The full log must also contain one matching export ID. Every layout download gets a fresh random 128-bit ID, even if the selections are unchanged. The ZIP writes it to the compiler log on the existing document boundary line. Original conversion and preamble repair ZIPs stay unmarked.
+
+**Keep the tab open.** The expected ID lives in memory. Reloading the tab requires another layout download and compilation. Unmarked logs and logs from previous downloads cannot serve as adjusted logs. A match helps prevent accidental mix-ups. It cannot detect edits to the downloaded files or a copied marker. Always check the PDF, equation meaning, readability and venue page limit.
+
+A new conversion, changed baseline log, different edit selection or fresh layout export clears the earlier comparison. Each log is limited to 4 MiB and 150,000 lines. The comparison supports up to 2,000 layout groups and 2,000 distinct other warnings per log. It cannot detect every compiler diagnostic.
+
+## Review and fix layout overflows
 
 1. Convert a project, download its ZIP and compile it separately. Import the full successful log for that exact conversion in **Compilation diagnostics**.
 2. In **Layout review**, filter warnings and inspect their source lines. A line number can identify the end of a display. Confirm the revision and location before editing.
 3. In **Preview layout repairs**, expand the before and after views. Select only the changes you want. All layout choices start unchecked.
-4. Download the adjusted ZIP. Recompile and inspect readability, page count, equation numbering and references. Keep the original ZIP as the baseline. The diagnostic panel still describes that original.
+4. Download the adjusted ZIP. The comparison panel shows its filename with the first eight characters of its ID. Recompile and inspect readability, page count, equation numbering and references. Keep the original ZIP as the baseline. The diagnostic panel still describes that original.
 
 A matching log is required for suggestions. The browser checks the root, compiler summary and template, but cannot establish log completeness or the exact source revision. Use the complete log from one run. Mixed runs and mismatched roots pause source matching.
 
@@ -218,6 +235,8 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/styles.css` — responsive interface.
 - `docs/app.mjs` — archive input, settings, display and downloads.
 - `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
+- `docs/exportid.mjs` — generate the per-download ID and check the compiler log for a unique match.
+- `docs/comparison.mjs` — match warnings across a layout export and format the comparison report.
 - `docs/layout.mjs` — grouping, measurement, source matching and layout report.
 - `docs/repairs.mjs` — compiler evidence, bounded package rules and copy-only repairs.
 - `docs/readiness.mjs` — submission checks, page comparisons and checklist export.
@@ -225,6 +244,7 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/zip.mjs` — ZIP32 reading, safety bounds, decompression and export.
 - `tests/test-engine.mjs` — synthetic conversion and archive tests.
 - `tests/test-reliability.mjs` and `tests/stress-fixture.mjs` — stress cases and log-reader regressions.
+- `tests/test-comparison.mjs` — line shifts, changed widths, missing evidence and privacy.
 - `tests/test-layout.mjs` — layout location, grouping, privacy and long logs.
 - `tests/test-repairs.mjs` — repair selection, output integrity and rejection cases.
 - `tests/test-readiness.mjs` — source, privacy, log, layout and export cases.
