@@ -4,14 +4,24 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.8.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.8.0/Overleaf_Transform_v2.8.0_Offline.zip)
+**Version 2.9.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.9.0/Overleaf_Transform_v2.9.0_Offline.zip)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
+
+## Resume a layout comparison after closing the tab
+
+1. Keep the converted ZIP, the exact original log used to select edits, the downloaded layout ZIP and its full compiler log. If you pasted the original log, save the same text as a UTF-8 file. A new compilation may change the log.
+2. Reopen the app in a recent browser and expand **Resume a layout comparison**. Select each ZIP and its log. Use the original downloads. Renaming a file is fine. Repeating a conversion can change ZIP timestamps even if all the source files match. Repacking the ZIP or downloading it from an editor can also change the archive bytes.
+3. Choose **Verify and compare**. Check the page count, warning groups and PDF. You can save a summary and then **Clear files**. Recovery does not restore the editing workspace or repeat the original preservation checks.
+
+A ZIP comment on new layout downloads holds a version and a combined SHA-256 checksum over both archives and the original log text. The calculation normalizes log line endings and trims trailing whitespace. It excludes the comment itself. No log text goes into the ZIP. The browser reconstructs the selected edits, checks every project file and matches the adjusted log to the ID in the layout source. The app keeps no persistent history. Use the offline HTML or HTTPS for Web Crypto support.
+
+For an unmodified v2.8.0 layout ZIP, explicitly enable compatibility. This checks the reconstructed project and the log ID. Older ZIPs have no saved checksum, so a consistent change to both copies may go unnoticed. A present checksum must always match. These checks help catch mistakes and cannot authenticate files or prove precisely what an external compiler read. Always inspect the resulting PDF.
 
 ## Compare a recompiled layout copy
 
 1. Convert the source ZIP with its target template. Compile the original output and import the full successful log in **Compilation diagnostics**.
-2. In **Preview layout repairs**, select at least one supported equation, table or figure edit. Download the adjusted ZIP. The comparison panel shows its filename with the first eight characters of its ID. Leave this browser tab open with the same choices.
+2. In **Preview layout repairs**, select at least one supported equation, table or figure edit. Download the adjusted ZIP. The comparison panel shows its filename with the first eight characters of its ID. Leave this browser tab open with the same choices for a quick comparison.
 3. Compile that exact ZIP separately using the same compiler. In **Compare the recompiled copy**, choose or paste its full log. Keep the original log above.
 4. Check page count, overflow, loose spacing and other warnings. **Save comparison report** exports all groups to Markdown using file numbers from the original project. It omits the export ID, source paths, excerpts and raw compiler messages.
 
@@ -19,7 +29,7 @@ Extract the ZIP and open the HTML file in a recent browser. Conversion and log a
 
 The app compares successful layout exports. It does not compare package repair builds that start with errors. The app uses the selected changes to account for shifted lines and treats a rewritten block as one location. It checks the root, engine, class, detected inputs and resizing setup. The full log must also contain one matching export ID. Every layout download gets a fresh random 128-bit ID, even if the selections are unchanged. The ZIP writes it to the compiler log on the existing document boundary line. Original conversion and preamble repair ZIPs stay unmarked.
 
-**Keep the tab open.** The expected ID lives in memory. Reloading the tab requires another layout download and compilation. Unmarked logs and logs from previous downloads cannot serve as adjusted logs. A match helps prevent accidental mix-ups. It cannot detect edits to the downloaded files or a copied marker. Always check the PDF, equation meaning, readability and venue page limit.
+**Quick comparison** remembers the latest ID until the tab closes. Unmarked logs and logs from previous downloads cannot serve as the adjusted log for this check. An ID alone cannot detect later edits or a copied marker. Use the recovery panel to verify saved files. Always check the PDF, equation meaning, readability and venue page limit.
 
 A new conversion, changed baseline log, different edit selection or fresh layout export clears the earlier comparison. Each log is limited to 4 MiB and 150,000 lines. The comparison supports up to 2,000 layout groups and 2,000 distinct other warnings per log. It cannot detect every compiler diagnostic.
 
