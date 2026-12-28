@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.7.0">
-  <script type="module" src="app.mjs?v=2.7.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.8.0">
+  <script type="module" src="app.mjs?v=2.8.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -168,9 +168,32 @@
                 <p class="size-warning" id="sizeWarning"></p>
                 <details id="sizeSetupDetails" class="size-setup"><summary id="sizeSetupLabel"></summary><pre id="sizeSetup"></pre></details>
                 <ul id="sizeList"></ul>
+                <p class="layout-note">Each layout ZIP adds a random ID to the main file with <code>\typeout</code>. It appears in the compiler log so this tab can recognize your latest download. The original ZIP stays unchanged.</p>
                 <button class="button primary small" id="sizeDownload" disabled>Download adjusted ZIP</button>
                 <p id="sizeStatus" role="status"></p>
-                <p class="layout-note">The original ZIP stays available. Compile the adjusted copy to check the result.</p>
+                <section id="comparePanel" class="hidden" aria-labelledby="compareTitle">
+                  <h5 id="compareTitle">Compare the recompiled copy</h5>
+                  <p id="compareHint">Compile <strong id="copyName"></strong> and load its full log here. Keep this tab open. Downloading another layout ZIP replaces the expected ID. A match cannot detect later source edits.</p>
+                  <div class="log-actions">
+                    <label class="button secondary small log-picker">Choose adjusted log<input type="file" id="afterInput" accept=".log,.txt" aria-label="Choose adjusted log" aria-describedby="compareHint"></label>
+                    <span id="afterName">Up to 4 MiB</span>
+                    <button class="button textbtn hidden" id="clearAfter" type="button">Clear comparison</button>
+                  </div>
+                  <details id="afterPaste">
+                    <summary>Paste adjusted log</summary>
+                    <textarea id="afterText" aria-label="Adjusted compiler output" placeholder="Paste the complete log from the adjusted ZIP" rows="4" maxlength="4194305" spellcheck="false"></textarea>
+                    <button id="runCompare" type="button" class="button small secondary" disabled>Compare logs</button>
+                  </details>
+                  <p id="compareStatus" role="status"></p>
+                  <div id="compareResults" class="hidden">
+                    <div id="compareMetrics"></div>
+                    <ol id="compareRows"></ol>
+                    <button type="button" id="compareMore" class="button textbtn hidden">Show more warnings</button>
+                    <p id="compareCaution" class="layout-note"></p>
+                    <button class="button small secondary" type="button" id="compareSave">Save comparison report</button>
+                    <p class="layout-note">The report uses file numbers. It omits paths, source text and log messages.</p>
+                  </div>
+                </section>
               </div>
             </section>
             <div class="layout-toolbar">
@@ -224,6 +247,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.7.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.8.0</span></footer>
 </body>
 </html>

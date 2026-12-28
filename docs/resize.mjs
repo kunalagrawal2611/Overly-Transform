@@ -1,11 +1,12 @@
+import {newExportId,stampLine,hasExportTag} from './exportid.mjs?v=2.8.0';
 // Source edits use fixed wrappers and optional IEEE float delimiters, never TeX from a log.
-import {equationCandidate} from './equations.mjs?v=2.7.0';
-import {encode} from './zip.mjs?v=2.7.0';
-import {scanMask} from './engine.mjs?v=2.7.0';
-import {verifyRepairTemplate} from './repairs.mjs?v=2.7.0';
-import {analyzeLog} from './diagnostics.mjs?v=2.7.0';
-import {analyzeLayout} from './layout.mjs?v=2.7.0';
-import {scanSubmission} from './readiness.mjs?v=2.7.0';
+import {equationCandidate} from './equations.mjs?v=2.8.0';
+import {encode} from './zip.mjs?v=2.8.0';
+import {scanMask} from './engine.mjs?v=2.8.0';
+import {verifyRepairTemplate} from './repairs.mjs?v=2.8.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.8.0';
+import {analyzeLayout} from './layout.mjs?v=2.8.0';
+import {scanSubmission} from './readiness.mjs?v=2.8.0';
 
 const stop=reason=>({changes:[],reason});
 const open=String.raw`\begin{lrbox}{\OTlayoutbox}`;
@@ -104,6 +105,7 @@ export async function planResizes(files,report,raw){
   try{s=decoder.decode(bytes);}catch{return stop('Check the source encoding first.');}
   if(/\r(?!\n)/.test(s)||(/\r\n/.test(s)&&/(^|[^\r])\n/.test(s))||guard.test(s))return stop('Check existing wrappers, custom commands and line endings manually.');
   const eol=s.includes('\r\n')?'\r\n':'\n';
+  if(hasExportTag(s))return stop('This project contains an earlier layout ID. Start from the original conversion.');
   const normalized=s.replaceAll('\r\n','\n'),mask=scanMask(normalized);
   if(normalized.split('\n',100002).length>100001)return stop('Review oversized source files manually.');
   sources.set(path,{lines:normalized.split('\n'),mask:mask.split('\n'),eol});
@@ -148,7 +150,7 @@ export async function planResizes(files,report,raw){
  const note=manual?manual+' equation location'+(manual===1?' needs':'s need')+' manual review. '+(!ams?'Line breaks require an explicit amsmath import.':'Check complex alignments, custom commands and ambiguous line numbers in Layout review.'):'';
  if(!changes.length)return stop(note||(!canSize?'Check graphics package support manually.':'No supported layout edits. Inspect the source and PDF.'));
  const edits=changes.map(c=>({...c,span:c.span&&{...c.span}}));
- function apply(ids,spans=[]){
+ function renderCopy(ids,spans,exportId){
   if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!edits.some(c=>c.id===id)))throw Error('Select valid layout options.');
   if(!Array.isArray(spans)||spans.some(id=>!ids.includes(id)||!edits.find(c=>c.id===id)?.span))throw Error('Choose a supported table for two-column placement.');
   if(files.size!==fileCount||[...originals].some(([k,v])=>!same(files.get(k),v)))throw Error('Project changed. Convert it again.');
@@ -160,11 +162,19 @@ export async function planResizes(files,report,raw){
     for(const n of [c.span.first,c.span.last])copy[n-1]=copy[n-1].replace('{table}','{table*}');
    }
    for(const c of work)if(c.file===file)copy.splice(c.start-1,c.end-c.start+1,c.after);
+   // Edits start below the document boundary. Stamp before inserting setup
+   // so the marker adds no line and the original line map still applies.
+   if(file===main&&exportId)copy[where]=stampLine(copy[where],exportId);
    if(file===main&&work.some(c=>c.kind!=='Equation'))copy.splice(where,0,setup);
    output.set(file,encode(copy.join('\n').replaceAll('\n',eol)));
   }
   return output;
  }
+ function apply(ids,spans=[]){return renderCopy(ids,spans,null);}
+ function exportCopy(ids,spans=[]){
+  const exportId=newExportId();
+  return {files:renderCopy(ids,spans,exportId),exportId};
+ }
  const fileCount=files.size;
- return {changes,note,setup:equationEdits===changes.length?'':setup,at:where+1,apply};
+ return {changes,note,setup:equationEdits===changes.length?'':setup,at:where+1,apply,exportCopy};
 }

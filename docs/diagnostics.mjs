@@ -1,4 +1,4 @@
-import {layoutCollector} from './layout.mjs?v=2.7.0';
+import {layoutCollector} from './layout.mjs?v=2.8.0';
 // Shared by the browser and Node. Treat project contents and logs as data.
 export const LOG_LIMIT=4*1024*1024;
 const guidance={
@@ -132,7 +132,7 @@ function joinedWarning(msg,next){
  if(/(?:on input line|at lines?|at line)\s*$/i.test(msg)&&/^\s*\d/.test(next))return msg.trimEnd()+' '+next.trimStart();
  return msg+next;
 }
-export function analyzeLog(raw){
+export function analyzeLog(raw,onWarning){
  if(typeof raw!=='string'||raw.length>LOG_LIMIT||raw.includes('\0')||new TextEncoder().encode(raw).length>LOG_LIMIT)throw Error('Choose a plain-text compiler log up to 4 MiB.');
  let errors=0,warnings=0,pages=null,recognized=false;
  const issues=[],seen=new Map(),counts={};
@@ -142,6 +142,9 @@ export function analyzeLog(raw){
  const lines=raw.replace(/\r\n?/g,'\n').split('\n',150001);
  if(lines.length>150000)throw Error('Log exceeds 150,000 lines. Paste the relevant section.');
  function add(code,message,file,line,severity='error',contextFile=''){
+  // Optional observer sees every non-layout warning before grouping or display limits.
+  if(typeof onWarning==='function'&&severity==='warning'&&code!=='overflow'&&code!=='underfull')
+   onWarning(code,message,file||contextFile||'',line);
   const issue=finding(code,message,file,line,severity);
   if(contextFile)issue.contextFile=contextFile;
   const key=JSON.stringify(issue);

@@ -45,8 +45,8 @@
 .log-actions{justify-content:flex-start;margin:14px 0 8px;color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
 .log-picker{cursor:pointer;position:relative;overflow:hidden}
 .log-picker:focus-within,#logText:focus-visible{outline:3px solid #61ae9b;outline-offset:3px}
-#logInput{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-#logText{display:block;width:100%;min-height:88px;resize:vertical;border:1px solid #bdccce;border-radius:8px;margin:9px 0 12px;padding:10px 12px;font:13px/1.5 ui-monospace,monospace;color:var(--ink)}
+#logInput,#afterInput{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#logText,#afterText{display:block;width:100%;min-height:88px;resize:vertical;border:1px solid #bdccce;border-radius:8px;margin:9px 0 12px;padding:10px 12px;font:13px/1.5 ui-monospace,monospace;color:var(--ink)}
 #logFileName{min-width:0}
 .diagnostic-list{list-style:none;padding:0;margin:0;max-height:340px;overflow:auto;display:grid;gap:8px}
 .diagnostic-list:not(:empty){margin-top:12px}
@@ -141,3 +141,22 @@ details[open]>.ready-heading strong::before{content:"−"}
 #sizeList .size-mode{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;font-size:.82rem}
 #sizeList select{max-width:100%;width:auto;background:white;color:var(--ink);border-radius:6px;border:1px solid #a6bcb8;font:inherit;padding:6px}
 #sizeList li p{color:var(--muted);font-size:.8rem}
+
+#comparePanel{margin:14px 0 0;border-top:1px solid var(--line);padding-top:16px;min-width:0}
+#compareTitle{font-size:1rem;margin:0;color:var(--green-dark)}
+#comparePanel .log-actions{margin-top:10px}
+#comparePanel .log-picker{display:inline-flex}
+#afterName{min-width:0;overflow-wrap:anywhere}
+#compareStatus:not(:empty){padding:10px 12px;margin-top:14px;background:var(--green-light);color:var(--green-dark);border-radius:8px;font-weight:650}
+#compareStatus.attention:not(:empty),#compareMetrics .increase{color:#784609;background:var(--amber-bg)}
+#compareMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;font-variant-numeric:tabular-nums}
+#compareMetrics div{background:#f3f7f7;padding:10px;border-radius:7px}
+#compareMetrics span{display:block;font-size:.79rem;margin-bottom:4px}
+#compareRows{list-style:none;margin:10px 0;padding:0}
+#compareRows li{padding:10px 0;border-bottom:1px solid var(--line);font-size:.85rem}
+#compareRows strong{display:inline-block;background:var(--amber-bg);color:#784609;margin:0 7px 4px 0;padding:3px 7px;border-radius:5px;font-size:.77rem}
+#compareRows .resolved{background:var(--green-light);color:var(--green-dark)}
+#compareRows .remaining{background:var(--blue);color:var(--ink)}
+#compareRows p{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.8rem;margin:2px 0}
+#compareSave{margin-top:5px;max-width:100%;white-space:normal}
+@media(max-width:760px){#compareMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
