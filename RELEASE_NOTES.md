@@ -1,3 +1,22 @@
+# Overleaf Transform 2.9.0
+
+December 28, 2026
+
+## Resume saved comparisons
+
+- Reopen a comparison using the two downloaded ZIPs and their full logs. The app rebuilds the selected changes locally, including two-column tables and edits in included files.
+- Detect accidental changes to the downloads or original log with a checksum in the layout ZIP. Confirm the adjusted log carries the expected export ID.
+- Opt in to compatibility for older v2.8.0 downloads. The screen and saved report explain when a checksum was unavailable.
+- The original conversion remains unchanged. No account, remote storage or browser history of manuscripts is required.
+
+Use the original downloads and keep the log used to choose edits. Changes made inside an external editor may leave the ID intact. Inspect the PDF before relying on the result.
+
+## Validation
+
+All 122 automated test groups passed. Nine fictional projects compiled successfully in Overleaf during final validation. Seven adjusted comparisons recovered in fresh offline sessions. The app rejected 56 wrong log pairings and 21 changed or swapped inputs. A separate check rejected 28 mixed sets from different builds.
+
+The combined article cleared all four overflows on one page. Both IEEE variants retained two intentional overflows. The spanning table added a page. Review the PDF and remaining warnings before deciding which layout to keep.
+
 # Overleaf Transform 2.8.0
 
 December 28, 2026

@@ -1,7 +1,7 @@
 // A log can select a rule, never supply edits or a package name.
-import {encode} from './zip.mjs?v=2.8.0';
-import {scanMask,fontRepair} from './engine.mjs?v=2.8.0';
-import {inputTracker,analyzeLog} from './diagnostics.mjs?v=2.8.0';
+import {encode} from './zip.mjs?v=2.9.0';
+import {scanMask,fontRepair} from './engine.mjs?v=2.9.0';
+import {inputTracker,analyzeLog} from './diagnostics.mjs?v=2.9.0';
 
 const rules=[
  {id:'booktabs',commands:['toprule','midrule','bottomrule','cmidrule','addlinespace'],title:'Table rules',effect:'Check row spacing and rule widths.'},
@@ -95,12 +95,16 @@ function eligible(files,report){
  return ![...files.keys()].some(f=>/\.(cls|sty|def|cfg|clo|ltx)$/i.test(f)&&!known.includes(f));
 }
 export async function verifyRepairTemplate(files,report){
+ if(!eligible(files,report))return stop(mismatch);
+ return verifyTemplateFiles(files,report);
+}
+export async function verifyTemplateFiles(files,report){
  const {family,className,style}=report.target||{};
  if(family!=='IEEE'&&family!=='ICLR'){
-  if(family==='Article'&&className==='article'&&eligible(files,report))return {verified:new Map()};
+  if(family==='Article'&&className==='article')return {verified:new Map()};
   return stop(mismatch);
  }
- if(!eligible(files,report)||(family==='IEEE'?className!=='IEEEtran':className!=='article'||style!=='iclr2027_conference'))return stop(mismatch);
+ if((family==='IEEE'?className!=='IEEEtran':className!=='article'||style!=='iclr2027_conference'))return stop(mismatch);
  if(!globalThis.crypto?.subtle)return stop('This browser cannot verify the template files. Open the offline HTML or use HTTPS.');
  const expected=venueFiles[family],verified=new Map();
  const keys=Object.keys(expected);

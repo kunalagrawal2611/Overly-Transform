@@ -1,12 +1,12 @@
-import {newExportId,stampLine,hasExportTag} from './exportid.mjs?v=2.8.0';
+import {newExportId,stampLine,hasExportTag} from './exportid.mjs?v=2.9.0';
 // Source edits use fixed wrappers and optional IEEE float delimiters, never TeX from a log.
-import {equationCandidate} from './equations.mjs?v=2.8.0';
-import {encode} from './zip.mjs?v=2.8.0';
-import {scanMask} from './engine.mjs?v=2.8.0';
-import {verifyRepairTemplate} from './repairs.mjs?v=2.8.0';
-import {analyzeLog} from './diagnostics.mjs?v=2.8.0';
-import {analyzeLayout} from './layout.mjs?v=2.8.0';
-import {scanSubmission} from './readiness.mjs?v=2.8.0';
+import {equationCandidate} from './equations.mjs?v=2.9.0';
+import {encode} from './zip.mjs?v=2.9.0';
+import {scanMask} from './engine.mjs?v=2.9.0';
+import {verifyRepairTemplate,verifyTemplateFiles} from './repairs.mjs?v=2.9.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.9.0';
+import {analyzeLayout} from './layout.mjs?v=2.9.0';
+import {scanSubmission} from './readiness.mjs?v=2.9.0';
 
 const stop=reason=>({changes:[],reason});
 const open=String.raw`\begin{lrbox}{\OTlayoutbox}`;
@@ -83,17 +83,27 @@ function candidate(x,src,ranges,twoColumns){
  return {start,end,before,after,span};
 }
 export async function planResizes(files,report,raw){
+ if(report.checks?.length!==11||report.checks.some(c=>!c.ok))return stop('Resolve preservation findings first.');
+ return inspectLayout(files,report,raw,null);
+}
+// A recovered pair can produce a line map only, never an editable plan.
+export async function reconstructLayout(files,report,raw,saved){
+ if(!(saved instanceof Map)||saved.size!==files.size||!saved.has(report.main))throw Error('The project files differ.');
+ const result=await inspectLayout(files,report,raw,saved);
+ if(!result.exportId)throw Error(result.reason||'Cannot reconstruct these layout edits.');
+ return result;
+}
+async function inspectLayout(files,report,raw,saved){
  const log=analyzeLog(raw),main=report.main;
  if(log.errors||!log.pages||log.pdfSummaries!==1||log.multipleRuns||!log.root||
     (log.root!==main&&log.root+'.tex'!==main)||!/^This is (?:pdfTeX|XeTeX|Lua(?:HB)?TeX)\b/m.test(raw))
   return stop('Use the complete, error-free log from one build of this converted ZIP.');
- if(report.checks?.length!==11||report.checks.some(c=>!c.ok))return stop('Resolve preservation findings first.');
  const classes=[...raw.matchAll(/^Document Class:\s*(\S+)/gm)];
  if(classes.length!==1||classes[0][1]!==report.target?.className||
     /\(\.\/iclr2027_conference\.sty\b/.test(raw)!==(report.target.family==='ICLR')||
     (report.target.family==='IEEE'&&!/^Document Class: IEEEtran 2015\/08\/26 V1\.8b\b/m.test(raw)))
   return stop('The log does not match the target template.');
- const check=await verifyRepairTemplate(files,report);
+ const check=saved?await verifyTemplateFiles(files,report):await verifyRepairTemplate(files,report);
  if(!check.verified)return check;
  const sources=new Map(),originals=new Map(check.verified);
  let remaining=12*1024*1024;
@@ -176,5 +186,34 @@ export async function planResizes(files,report,raw){
   return {files:renderCopy(ids,spans,exportId),exportId};
  }
  const fileCount=files.size;
- return {changes,note,setup:equationEdits===changes.length?'':setup,at:where+1,apply,exportCopy};
+ const plan={changes,note,setup:equationEdits===changes.length?'':setup,at:where+1};
+ if(!saved)return {...plan,apply,exportCopy};
+ const ids=[],spans=[];
+ let exportId;
+ // Infer a selection in source order. Every byte, including assets and
+ // unselected blocks, must then match the same renderer used during export.
+ for(const file of new Set([main,...changes.map(c=>c.file)])){
+  const bytes=saved.get(file);
+  if(!bytes||bytes.length>8*1024*1024)throw Error('A layout source is missing or too large.');
+  const lines=decoder.decode(bytes).replaceAll('\r\n','\n').split('\n');
+  let offset=0;
+  if(file===main){
+   const parts=setup.split('\n');
+   if(parts.every((line,i)=>lines[where+i]===line))offset=parts.length;
+   exportId=/\\typeout\{OT-Layout-Copy: ([a-f0-9]{32})\}\\begin\{document\}/.exec(lines[where+offset])?.[1];
+   if(!exportId)throw Error('Choose the downloaded layout ZIP with its original export ID.');
+  }
+  for(const c of changes.filter(c=>c.file===file).sort((a,b)=>a.start-b.start)){
+   const block=c.after.split('\n');
+   if(!block.every((line,i)=>line===lines[c.start-1+offset+i]))continue;
+   ids.push(c.id);
+   if(c.span&&lines[c.span.first-1+offset]?.includes('\\begin{table*}'))spans.push(c.id);
+   offset+=block.length-(c.end-c.start+1);
+  }
+ }
+ if(!ids.length)throw Error('No matching layout edits found. Check the original ZIP and log.');
+ for(const [path,bytes] of renderCopy(ids,spans,exportId)){
+  if(!same(saved.get(path),bytes))throw Error('Project contents differ from the reconstructed layout. Use the original downloads.');
+ }
+ return {plan,ids,spans,exportId,scan};
 }
