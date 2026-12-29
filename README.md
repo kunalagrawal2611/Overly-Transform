@@ -4,11 +4,26 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.11.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.11.0/Overleaf_Transform_v2.11.0_Offline.zip)
+**Public release 2.12.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.12.0/Overleaf_Transform_v2.12.0_Offline.zip)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
 
-## Check the venue page limit in v2.11.0
+## Compare compiled layouts in v2.12.0
+
+1. Open the web app or the standalone HTML. Compile two or three adjusted copies from one original conversion. Keep each matching log. With a saved package, open **Resume a layout comparison**, load the recovery ZIP and its adjusted log, then choose **Verify and compare**.
+2. Select **Add to comparison** after each verified build. The same action is available directly after checking a new layout export. Reuse exactly the same original ZIP and original log. Older copies without recovery checksums can still be reviewed individually.
+3. Set a shared venue page limit. For exclusions, enter counted pages for every copy, including the original. Each column shows the last added snapshot. Remove a column and add its export again to update it.
+4. Inspect the PDFs. Match the short ZIP code in the column to your download. **Choose** records your preference in the Markdown comparison report. You can choose a different copy from the recommendation. No files are modified. Adding, removing or recounting resets this decision.
+
+The app ranks copies by pages over the limit, new notices, worsened groups, remaining overflows, other warnings, loose spacing, counted pages and total pages, in that order. Equal outcomes share a rank. The original is eligible. A recommendation requires a unique first place within the limit, complete counts and no detected new or worsened warnings in the recommended copy.
+
+**Provisional recommendation** means the app used indirect evidence for a copy within the limit. For vertical spacing notices without line numbers, it requires the same number at each severity. Check page breaks in both PDFs because the locations can differ. For package warnings, it requires the same message and frequency at the same inferred file and unchanged line after mapping edits. Check those messages in the logs. The review count includes notices from both logs.
+
+**Ranking is paused** when a copy within the limit still has unmatched warnings. A copy over the limit with unmatched warnings stays visible without a rank. Raising or removing the limit, or changing counted pages, immediately rechecks which copies need review.
+
+The comparison holds only summaries, page inputs and local identifiers in the tab. Clearing input files preserves those snapshots. Use **Clear comparison** to discard them. Reports omit names of files, export IDs, manuscript text and raw log lines. ZIP checksums detect accidental mismatches. They cannot establish what was compiled remotely or assess readability.
+
+## Check the venue page limit
 
 1. Enter the current venue limit in **Submission readiness** or the comparison panel. After compiling the adjusted copy, load its full log. The comparison checks each PDF against the same limit, including cases where both PDFs already exceed it.
 2. If the venue excludes any material, count the applicable pages in **each** PDF and enter both counts. The app keeps the PDF totals visible and waits for both counts before giving a verdict. Clear both counts to use the totals again.
