@@ -1,12 +1,12 @@
-import {sealLayout,recoverComparison} from './recovery.mjs?v=2.9.0';
-import {compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.9.0';
-import {planResizes} from './resize.mjs?v=2.9.0';
-import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.9.0';
-import {planTemplateRepairs} from './repairs.mjs?v=2.9.0';
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.9.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.9.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.9.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.9.0';
+import {sealLayout,recoverComparison,createRecoveryPackage,resumePackage} from './recovery.mjs?v=2.10.0';
+import {compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.10.0';
+import {planResizes} from './resize.mjs?v=2.10.0';
+import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.10.0';
+import {planTemplateRepairs} from './repairs.mjs?v=2.10.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.10.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.10.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.10.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.10.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -397,7 +397,12 @@ let comparisonCopy=null,comparisonResult=null,afterRevision=0;
 function clearComparison(keepCopy=false,keepText=false){
  afterRevision++;
  comparisonResult=null;
- if(!keepCopy)comparisonCopy=null;
+ if(!keepCopy){
+  comparisonCopy=null;
+  show('packageArea',false);
+  text('packageStatus','');
+  $('savePackage').disabled=false;
+ }
  if(!keepText){
   $('afterText').value='';
   $('afterPaste').open=false;
@@ -466,18 +471,45 @@ $('compareMore').addEventListener('click',()=>appendComparisonRows('compare',com
 $('compareSave').addEventListener('click',()=>{
  if(comparisonResult)download(new Blob([comparisonMarkdown(comparisonResult.result)],{type:'text/markdown'}),'layout-comparison.md');
 });
-// Recovery has no dependency on the conversion or the current tab's last export.
-const recoveryFields=['resumeOriginal','resumeBefore','resumeLayout','resumeAfter'].map($);
+// Save only on request. A delayed operation cannot download a stale comparison.
+async function saveRecovery(inputs,button,status,current){
+ if(!inputs||!current())return;
+ $(button).disabled=true;
+ $(status).classList.remove('attention');
+ text(status,'Verifying the original log and both downloads…');
+ try{
+  const file=await createRecoveryPackage(inputs.original,inputs.before,inputs.layout);
+  if(!current())return;
+  const name='layout-recovery-'+inputs.id+'.zip';
+  download(file,name);
+  text(status,'Prepared '+name+'. Reopen “Resume a layout comparison” with this ZIP and the adjusted log.');
+ }catch(e){
+  if(!current())return;
+  $(status).classList.add('attention');
+  text(status,e.message||'Could not prepare the package. Keep the four separate files.');
+ }finally{if(current())$(button).disabled=false;}
+}
+$('savePackage').addEventListener('click',()=>{
+ const copy=comparisonCopy;
+ saveRecovery(copy?.inputs,'savePackage','packageStatus',()=>copy===comparisonCopy);
+});
+
+// Recovery stays independent of the current conversion and last export.
+const recoveryFields=['resumeOriginal','resumeBefore','resumeLayout','resumeAfter','resumeBundle'].map($);
 let recoveryRevision=0,recoveredView=null;
 function resetRecovery(){
  recoveryRevision++;
  recoveredView=null;
  text('resumeStatus','');
+ text('resumePackStatus','');
+ $('resumePack').disabled=false;
+ show('resumePackArea',false);
  $('resumeStatus').classList.remove('attention');
  $('resumeRows').replaceChildren();
  $('resumeMetrics').replaceChildren();
  show('resumeResults',false);
- $('resumeRun').disabled=recoveryFields.some(el=>!el.files.length);
+ const required=$('resumeByPackage').checked?['resumeBundle','resumeAfter']:['resumeOriginal','resumeBefore','resumeLayout','resumeAfter'];
+ $('resumeRun').disabled=required.some(key=>!$(key).files.length);
 }
 for(const el of [...recoveryFields,$('resumeLegacy')])el.addEventListener('change',resetRecovery);
 function clearRecovery(){
@@ -485,6 +517,21 @@ function clearRecovery(){
  $('resumeLegacy').checked=false;
  resetRecovery();
 }
+function recoveryMode(){
+ const bundled=$('resumeByPackage').checked;
+ show('resumeBundleFields',bundled);
+ show('resumeLogNote',bundled);
+ for(const key of ['resumeOriginalFields','resumeLayoutField','resumeLegacyField'])show(key,!bundled);
+ text('resumeIntro',bundled?'Choose the recovery ZIP and the full log from compiling its adjusted project. Files stay on this device.':'Choose the exact project ZIPs you downloaded and their full compiler logs. Files stay on this device.');
+ text('resumeLimits',bundled?'Adjusted log up to 4 MiB':'Up to 180 MiB per ZIP and 4 MiB per log');
+ clearRecovery();
+}
+for(const key of ['resumeByPackage','resumeSeparate'])$(key).addEventListener('change',recoveryMode);
+recoveryMode();
+$('resumePack').addEventListener('click',()=>{
+ const view=recoveredView;
+ saveRecovery(view?.inputs,'resumePack','resumePackStatus',()=>view===recoveredView);
+});
 $('resumeClear').addEventListener('click',clearRecovery);
 window.addEventListener('pagehide',clearRecovery);
 $('resumeMore').addEventListener('click',()=>appendComparisonRows('resume',recoveredView));
@@ -495,17 +542,22 @@ $('resumeRun').addEventListener('click',async()=>{
  resetRecovery();
  if($('resumeRun').disabled)return;
  const revision=recoveryRevision,legacy=$('resumeLegacy').checked;
- const [original,before,layout,after]=recoveryFields.map(el=>el.files[0]);
+ const bundled=$('resumeByPackage').checked;
+ const [original,before,layout,after,bundle]=recoveryFields.map(el=>el.files[0]);
  $('resumeRun').disabled=true;
  text('resumeStatus','Checking the downloads and rebuilding the layout edits…');
  try{
-  if(before.size>LOG_LIMIT||after.size>LOG_LIMIT)throw Error('Choose two full logs up to 4 MiB each.');
-  const [left,right]=await Promise.all([before.text(),after.text()]);
+  if((!bundled&&before.size>LOG_LIMIT)||after.size>LOG_LIMIT)throw Error('Each compiler log must be 4 MiB or smaller.');
+  const [left,right]=await Promise.all([bundled?null:before.text(),after.text()]);
   if(revision!==recoveryRevision)return;
-  const data=await recoverComparison(original,left,layout,right,legacy);
+  const data=bundled?await resumePackage(bundle,right):await recoverComparison(original,left,layout,right,legacy);
   if(revision!==recoveryRevision)return;
   const message=data.checksumVerified?'Checksum, files and export ID matched':'No saved checksum. Reconstructed files and export ID matched';
   recoveredView=showComparison('resume',data,message,'Edits made outside the supplied ZIPs cannot be ruled out. '+comparisonCaution);
+  if(!bundled&&data.checksumVerified){
+   recoveredView.inputs={original,before:left,layout,id:/^OT-Layout-Copy: ([0-9a-f]{8})/m.exec(right)?.[1]||'saved'};
+   show('resumePackArea');
+  }
   if(!data.checksumVerified)$('resumeStatus').classList.add('attention');
  }catch(e){
   if(revision!==recoveryRevision)return;
@@ -635,11 +687,14 @@ $('sizeDownload').addEventListener('click',async()=>{
   const math=plan.changes.some(c=>c.kind==='Equation'&&ids.includes(c.id));
   const name=(math?'converted-layout-':'converted-resized-')+exportId.slice(0,8)+'.zip';
   const recoverable=!!globalThis.crypto?.subtle;
-  const saved=recoverable?await sealLayout(archive,result.archive,$('logText').value):archive;
+  const before=$('logText').value;
+  const saved=recoverable?await sealLayout(archive,result.archive,before):archive;
   if(!current())return;
   download(saved,name);
   clearComparison();
-  comparisonCopy={ids,spans,exportId};
+  const inputs=recoverable?{original:result.archive,before,layout:saved,id:exportId.slice(0,8)}:null;
+  comparisonCopy={ids,spans,exportId,inputs};
+  show('packageArea',recoverable);
   text('copyName',name);
   show('comparePanel');
   text('sizeStatus',recoverable?'Copy prepared with a recovery checksum. Compare its next build below.':'Copy prepared without recovery. Compare it in this tab or open the offline app to enable recovery.');
@@ -775,7 +830,7 @@ function renderRepairs(result,plan){
 $('repairNotes').addEventListener('click',()=>{
  const ids=selectedRepairs();
  if(!activePlan||!ids.length)return;
- const lines=['# Proposed preamble changes','','Overleaf Transform v2.9.0 · '+activePlan.profile,'',
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.10.0 · '+activePlan.profile,'',
   'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
  for(const c of activePlan.changes)if(ids.includes(c.id)){
   lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',

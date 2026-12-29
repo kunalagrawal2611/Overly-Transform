@@ -1,8 +1,8 @@
-import {requireExportId,hasExportTag} from './exportid.mjs?v=2.9.0';
+import {requireExportId,hasExportTag} from './exportid.mjs?v=2.10.0';
 // Only numeric coordinates, counts and fixed labels may leave this module.
 // The revision is supplied by the user. No TeX is executed or inferred from a log.
-import {analyzeLog} from './diagnostics.mjs?v=2.9.0';
-import {points} from './layout.mjs?v=2.9.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.10.0';
+import {points} from './layout.mjs?v=2.10.0';
 
 function readBuild(value,report,side){
  const other=new Map();

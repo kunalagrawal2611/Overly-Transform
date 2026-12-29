@@ -1,8 +1,8 @@
-import {MAX_TOTAL,encode,readZip} from './zip.mjs?v=2.9.0';
-import {projectInfo} from './engine.mjs?v=2.9.0';
-import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.9.0';
-import {reconstructLayout} from './resize.mjs?v=2.9.0';
-import {compareLayoutLogs} from './comparison.mjs?v=2.9.0';
+import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.10.0';
+import {projectInfo} from './engine.mjs?v=2.10.0';
+import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.10.0';
+import {reconstructLayout} from './resize.mjs?v=2.10.0';
+import {compareLayoutLogs} from './comparison.mjs?v=2.10.0';
 
 // ZIP32 archive comment. Only a version and combined digest leave the tab.
 // This detects accidental changes. Anyone with the files can recompute it.
@@ -31,28 +31,63 @@ export async function sealLayout(archive,original,before){
  data[data.length-2]=length;
  return new Blob([data,encode(comment)],{type:'application/zip'});
 }
-export async function recoverComparison(original,before,layout,after,allowLegacy=false){
+function checkProjects(original,layout){
  if(!original?.size||!layout?.size||original.size>MAX_TOTAL||layout.size>MAX_TOTAL)throw Error('Choose two project ZIPs up to 180 MiB each.');
- for(const raw of [before,after]){
-  if(typeof raw!=='string'||!raw.trim()||raw.length>LOG_LIMIT||raw.includes('\0'))throw Error('Choose two full plain-text logs up to 4 MiB each.');
- }
- const adjusted=new Uint8Array(await layout.arrayBuffer());
+}
+function checkLog(raw){
+ if(typeof raw!=='string'||!raw.trim()||raw.length>LOG_LIMIT||raw.includes('\0'))throw Error('Choose full plain-text logs up to 4 MiB each.');
+}
+// The verification copy has its ZIP comment length cleared. The original
+// Blob is immutable and the package stores the exact marked download.
+async function verifyDownloads(source,adjusted,before,allowLegacy){
  const checksumVerified=directory(adjusted,length);
  if(!checksumVerified){
   if(!directory(adjusted,0))throw Error('Invalid layout ZIP or unsupported recovery data. Use the original download.');
   if(!allowLegacy)throw Error('No recovery checksum. Only enable compatibility for a layout ZIP downloaded with v2.8.0.');
  }
- const source=await original.arrayBuffer();
- let clean=adjusted;
  if(checksumVerified){
-  clean=adjusted.subarray(0,adjusted.length-length);
+  const clean=adjusted.subarray(0,adjusted.length-length);
   clean[clean.length-2]=0;
-  const expected=encode(await fingerprint(source,clean,before));
+  let expected;
+  try{expected=encode(await fingerprint(source,clean,before));}
+  finally{clean[clean.length-2]=length;}
   if(!expected.every((b,i)=>adjusted[clean.length+i]===b))
    throw Error('Checksum mismatch. A ZIP changed or the original ZIP and log do not match this layout download.');
  }
+ return checksumVerified;
+}
+export async function createRecoveryPackage(original,before,layout){
+ checkProjects(original,layout);
+ checkLog(before);
+ const log=encode(before);
+ if(log.length>LOG_LIMIT)throw Error('Original log exceeds 4 MiB in UTF-8. Use separate files instead.');
+ const source=new Uint8Array(await original.arrayBuffer());
+ const adjusted=new Uint8Array(await layout.arrayBuffer());
+ await verifyDownloads(source,adjusted,before,false);
+ return makePackageZip(source,adjusted,log);
+}
+export async function resumePackage(file,after){
+ if(!file?.size||file.size>PACKAGE_LIMIT)throw Error('Choose a recovery package created by this app within the supported ZIP and log limits.');
+ checkLog(after);
+ const [source,adjusted,log]=await readPackageZip(new Uint8Array(await file.arrayBuffer()));
+ let before;
+ try{before=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(log);}
+ catch{throw Error('The original log in the package is not valid UTF-8.');}
+ checkLog(before);
+ return compareDownloads(source,adjusted,before,after,false);
+}
+export async function recoverComparison(original,before,layout,after,allowLegacy=false){
+ checkProjects(original,layout);
+ checkLog(before);
+ checkLog(after);
+ const source=new Uint8Array(await original.arrayBuffer());
+ const adjusted=new Uint8Array(await layout.arrayBuffer());
+ return compareDownloads(source,adjusted,before,after,allowLegacy);
+}
+async function compareDownloads(source,adjusted,before,after,allowLegacy){
+ const checksumVerified=await verifyDownloads(source,adjusted,before,allowLegacy);
  const files=await readZip(source,{preservePaths:true});
- const saved=await readZip(clean,{preservePaths:true});
+ const saved=await readZip(adjusted,{preservePaths:true});
  const root=analyzeLog(before).root;
  const main=files.has(root)?root:root+'.tex';
  if(!root||!files.has(main))throw Error('The original log does not identify the main document in this ZIP.');

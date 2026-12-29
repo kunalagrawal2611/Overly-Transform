@@ -1,5 +1,5 @@
 // A per-download correlation ID, never a source hash or proof of authorship.
-import {LOG_LIMIT} from './diagnostics.mjs?v=2.9.0';
+import {LOG_LIMIT} from './diagnostics.mjs?v=2.10.0';
 
 const valid=id=>typeof id==='string'&&id.length===32&&/^[0-9a-f]+$/.test(id);
 export function newExportId(){
@@ -23,5 +23,5 @@ export function requireExportId(raw,expected){
  const marker=/(?:^|\n|\r)OT-Layout-Copy: ([0-9a-f]{32})(?=\r|\n|$)/.exec(raw);
  if(!marker||hasExportTag(raw.slice(first+1)))
   throw Error('Invalid or repeated export ID. Use one complete log from a single build.');
- if(marker[1]!==expected)throw Error('Export ID mismatch. This log belongs to another download. Compile the ZIP named above.');
+ if(marker[1]!==expected)throw Error('Export ID mismatch. This log belongs to another download. Use the full log from the matching adjusted ZIP.');
 }
