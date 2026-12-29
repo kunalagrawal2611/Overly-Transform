@@ -1,8 +1,9 @@
-import {requireExportId,hasExportTag} from './exportid.mjs?v=2.10.0';
+import {pageNumber} from './readiness.mjs?v=2.11.0';
+import {requireExportId,hasExportTag} from './exportid.mjs?v=2.11.0';
 // Only numeric coordinates, counts and fixed labels may leave this module.
 // The revision is supplied by the user. No TeX is executed or inferred from a log.
-import {analyzeLog} from './diagnostics.mjs?v=2.10.0';
-import {points} from './layout.mjs?v=2.10.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.11.0';
+import {points} from './layout.mjs?v=2.11.0';
 
 function readBuild(value,report,side){
  const other=new Map();
@@ -159,12 +160,58 @@ export function comparisonMetrics(result){
   [name,result.before[key],result.after[key]]);
 }
 export const comparisonCaution='Counts refer to notices. Repeated groups show the largest excess. Locations are estimates. Confirm the log belongs to this exact copy and inspect the PDF.';
-export function comparisonMarkdown(result){
+// A manually counted original never determines the adjusted count. References
+// and appendices can move when a table spans columns or an equation wraps.
+export function pageSettings(input={},total){
+ const limit=String(input.limit??'').trim(),original=String(input.original??'').trim();
+ if(!limit)return null;
+ if(!pageNumber(limit)||original&&!pageNumber(original))
+  throw Error('Enter whole numbers from 1 to 999999 for the limit and counted pages.');
+ if(original&&Number(original)>total)
+  throw Error('The original counted pages exceed the original PDF total.');
+ return {limit:Number(limit),original:original?Number(original):null};
+}
+export function checkPageLimit(result,input=result.pageSettings||{}){
+ let settings;
+ try{settings=pageSettings(input,result.before.pages);}
+ catch(error){return {status:'review',message:error.message};}
+ if(!settings)return null;
+ const {limit,original}=settings;
+ const entered=String(input.adjusted??'').trim();
+ const manual=!!original||!!entered;
+ if(entered&&!pageNumber(entered))return {status:'review',message:'Enter a whole number from 1 to 999999 for the adjusted count.'};
+ if(entered&&Number(entered)>result.after.pages)
+  return {status:'review',message:'The adjusted counted pages exceed the adjusted PDF total.'};
+ if(manual&&(!original||!entered))
+  return {status:'pending',message:'Enter the '+(original?'adjusted':'original')+' counted pages for the '+limit+'-page limit. Clear both counts to use PDF totals.'};
+ const before=original??result.before.pages,after=entered?Number(entered):result.after.pages;
+ const describe=n=>n>limit?'Over by '+(n-limit)+' page'+(n-limit===1?'':'s'):n===limit?'At limit':'Within limit';
+ const status=after>limit?'over':after===limit?'at':'within';
+ const basis=manual?'Counted pages':'PDF totals';
+ const first='Original · '+before+' of '+limit+' · '+describe(before);
+ const second='Adjusted · '+after+' of '+limit+' · '+describe(after);
+ let advice='';
+ if(status==='over'){
+  if(result.spanning&&after>before)
+   advice='Try fitting the table to one column if it stays readable. Recompile and check the page count again.';
+  else if(before<=limit)
+   advice='The original fit. Try fewer layout edits and recompile before choosing a copy.';
+  else advice='Both copies exceed the limit. Review the venue’s counting rules and the compiled PDF.';
+ }
+ return {status,limit,before,after,basis,first,second,advice};
+}
+function pageReport(result,input){
+ const check=checkPageLimit(result,input);
+ if(!check)return [];
+ return ['## Venue page limit','',...(check.message?['Check incomplete. '+check.message]:
+  [check.basis,'','- '+check.first,'- '+check.second,...(check.advice?['',check.advice]:[])]),''];
+}
+export function comparisonMarkdown(result,input){
  const verification=result.recovered
   ? (result.checksumVerified?'Recovery checksum, reconstructed files and export ID matched.':'Compatibility mode. Reconstructed files and export ID matched. No saved checksum.')+' Edits made outside these ZIPs cannot be ruled out.'
   : 'Export ID matched the latest layout download. Later edits to that ZIP cannot be detected.';
  return ['# Layout comparison','',verification,'',comparisonSummary(result),'',result.edits+' selected edit'+(result.edits===1?'':'s')+' · '+result.spanning+' spanning table'+(result.spanning===1?'':'s'),'',
-  '| Measure | Original | Adjusted |','| --- | ---: | ---: |',...comparisonMetrics(result).map(row=>'| '+row.join(' | ')+' |'),'',
+  ...pageReport(result,input),'| Measure | Original | Adjusted |','| --- | ---: | ---: |',...comparisonMetrics(result).map(row=>'| '+row.join(' | ')+' |'),'',
   '| Status | Warning | Original | Adjusted |','| --- | --- | --- | --- |',...comparisonRows(result).map(row=>'| '+row.join(' | ')+' |'),'',
   comparisonCaution,'File numbers follow the original project file list. This report omits paths, source text and diagnostic messages.',''].join('\n');
 }

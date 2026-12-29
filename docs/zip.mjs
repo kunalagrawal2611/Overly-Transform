@@ -6,13 +6,15 @@ const table=Uint32Array.from({length:256},(_,i)=>{let c=i; for(let j=0;j<8;j++)c
 export function crc32(b){let c=0xffffffff;for(const x of b)c=table[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0;}
 function pathSafe(s){if(!s||s.length>600||s.startsWith('/')||s.includes('\\')||s.includes(':')||/[\x00-\x1f]/.test(s)||s.replace(/\/$/,'').split('/').some(x=>!x||x==='.'||x==='..'))throw Error('Unsafe ZIP path: '+s);return s;}
 function check(b,at,n){if(at<0||n<0||at+n>b.length)throw Error('Invalid or truncated ZIP archive.');}
-// Only the three stored package entries can exceed the individual project
-// entry limit. Nested projects always go through the ordinary reader.
+// Each package version has an exact allowlist. Nested projects always
+// go through the ordinary reader, including its per-entry size limit.
 const bundleLimits=new Map([
  ['recovery-v1/converted.zip',MAX_TOTAL],
  ['recovery-v1/layout.zip',MAX_TOTAL],
  ['recovery-v1/original.log',4*1024*1024]
 ]);
+const withPages=new Map([...bundleLimits].map(([key,n])=>[key.replace('v1/','v2/'),n]));
+withPages.set('recovery-v2/pages.txt',14);
 const bundleTotal=[...bundleLimits.values()].reduce((sum,n)=>sum+n,0);
 export const PACKAGE_LIMIT=bundleTotal+1024;
 const invalidBundle='Choose an intact recovery package saved by this app. A project ZIP cannot be used here.';
@@ -21,12 +23,13 @@ export async function readZip(input,{preservePaths=false}={}){
 }
 export async function readPackageZip(bytes){
  const entries=await parseZip(bytes,true,true);
- return [...bundleLimits.keys()].map(name=>entries.get(name));
+ return [...(entries.size===4?withPages:bundleLimits).keys()].map(name=>entries.get(name));
 }
-export function makePackageZip(original,layout,log){
- const contents=[original,layout,log];
- const entries=[...bundleLimits.keys()].map((name,i)=>({name,bytes:contents[i]}));
- return buildZip(entries,true);
+export function makePackageZip(original,layout,log,pages){
+ const contents=[original,layout,log,pages];
+ const limits=pages?withPages:bundleLimits;
+ const entries=[...limits.keys()].map((name,i)=>({name,bytes:contents[i]}));
+ return buildZip(entries,limits);
 }
 async function parseZip(input,preservePaths,bundle){
  const b=input instanceof Uint8Array?input:new Uint8Array(input);
@@ -37,7 +40,8 @@ async function parseZip(input,preservePaths,bundle){
  if(end<0)throw Error('No valid ZIP directory found.');
  const count=u16(end+10),offset=u32(end+16),size=u32(end+12);
  if(u16(end+4)||u16(end+6)||u16(end+8)!==count||count===65535||offset===0xffffffff||size===0xffffffff)throw Error('Multi-disk and ZIP64 archives are not supported.');
- if(bundle&&(count!==bundleLimits.size||end+22!==b.length||offset+size!==end))throw Error(invalidBundle);
+ const limits=count===4?withPages:bundleLimits;
+ if(bundle&&(count!==limits.size||end+22!==b.length||offset+size!==end))throw Error(invalidBundle);
  if(count>MAX_FILES||offset+size>end)throw Error('ZIP has too many files or an invalid directory.');
  const entries=[],seen=new Set();let total=0,at=offset;
  for(let i=0;i<count;i++){
@@ -51,8 +55,8 @@ async function parseZip(input,preservePaths,bundle){
   if(u16(at+34)!==0)throw Error('Multi-disk ZIP entries are not supported.');
   const type=attr>>>16&0xf000;
   if((flags&~0x080e)||![0,8].includes(method)||![0,0x4000,0x8000].includes(type))throw Error('Encrypted, linked, or unsupported ZIP entry: '+name);
-  if(bundle&&(!bundleLimits.has(name)||!us||us>bundleLimits.get(name)||method!==0||flags!==0x800||el||cl||nl!==name.length))throw Error(invalidBundle);
-  total+=us;if(total>(bundle?bundleTotal:MAX_TOTAL)||(!bundle&&us>MAX_ENTRY)||cs===0xffffffff||us===0xffffffff)throw Error('Expanded archive exceeds safe size limits.');
+  if(bundle&&(!limits.has(name)||!us||us>limits.get(name)||method!==0||flags!==0x800||el||cl||nl!==name.length))throw Error(invalidBundle);
+  total+=us;if(total>(bundle?bundleTotal+14:MAX_TOTAL)||(!bundle&&us>MAX_ENTRY)||cs===0xffffffff||us===0xffffffff)throw Error('Expanded archive exceeds safe size limits.');
   if(name.endsWith('/')?us!==0:type===0x4000)throw Error('Invalid ZIP directory record: '+name);
   if(method===0&&cs!==us)throw Error('Stored ZIP entry sizes disagree: '+name);
   entries.push({name,flags,method,crc,cs,us,local,rawName:b.subarray(at+46,at+46+nl)});
@@ -113,7 +117,7 @@ async function parseZip(input,preservePaths,bundle){
  return map;
 }
 // Use conventional ZIP32 headers with explicit Unix file/directory permissions.
-function buildZip(entries,bundle=false){
+function buildZip(entries,limits=null){
  if(entries.length>MAX_FILES)throw Error('Too many output entries, including folders.');
  const parts=[],central=[];let offset=0,centralBytes=0,total=0,seen=new Set();
  const now=new Date(),year=Math.max(1980,Math.min(2107,now.getFullYear()));
@@ -121,9 +125,9 @@ function buildZip(entries,bundle=false){
  const time=now.getHours()<<11|now.getMinutes()<<5|(now.getSeconds()>>1);
  for(const {name,bytes,packed=bytes,method=0,directory=false} of entries){
   pathSafe(name);if(seen.has(name.toLowerCase()))throw Error('Duplicate output path '+name);seen.add(name.toLowerCase());
-  if(bundle&&(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>bundleLimits.get(name)))throw Error(invalidBundle);
+  if(limits&&(!(bytes instanceof Uint8Array)||!bytes.length||!limits.has(name)||bytes.length>limits.get(name)))throw Error(invalidBundle);
   total+=bytes.length;
-  if(!bundle&&(total>MAX_TOTAL||bytes.length>MAX_ENTRY))throw Error('Output archive exceeds safe size limits.');
+  if(!limits&&(total>MAX_TOTAL||bytes.length>MAX_ENTRY))throw Error('Output archive exceeds safe size limits.');
   const n=enc.encode(name),crc=crc32(bytes);
   const loc=new Uint8Array(30+n.length),lv=new DataView(loc.buffer);
   lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x800,true);lv.setUint16(8,method,true);lv.setUint16(10,time,true);lv.setUint16(12,date,true);lv.setUint32(14,crc,true);lv.setUint32(18,packed.length,true);lv.setUint32(22,bytes.length,true);lv.setUint16(26,n.length,true);loc.set(n,30);

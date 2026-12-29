@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.10.0">
-  <script type="module" src="app.mjs?v=2.10.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.11.0">
+  <script type="module" src="app.mjs?v=2.11.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -54,6 +54,16 @@
       <p id="resumeStatus" role="status"></p>
       <div id="resumeResults" class="hidden">
         <div id="resumeMetrics"></div>
+        <fieldset class="page-budget" aria-describedby="resumeBudgetHelp">
+          <legend>Check the venue page limit</legend>
+          <p id="resumeBudgetHelp">Leave both counts blank to use PDF totals. If the venue excludes any pages, enter the counted pages for each copy.</p>
+          <div class="budget-fields">
+            <label>Venue page limit<input id="resumeLimit" type="text" inputmode="numeric" maxlength="7" placeholder="Optional" autocomplete="off"></label>
+            <label>Original counted pages<input id="resumeOriginalCount" type="text" inputmode="numeric" maxlength="7" placeholder="From log" autocomplete="off"></label>
+            <label id="resumeAdjustedField" class="hidden">Adjusted counted pages<input id="resumeAdjustedCount" type="text" inputmode="numeric" maxlength="7" placeholder="From log" autocomplete="off"></label>
+          </div>
+          <div id="resumeBudget" role="status" aria-atomic="true"></div>
+        </fieldset>
         <ol id="resumeRows"></ol>
         <button type="button" id="resumeMore" class="button textbtn hidden">Show more warnings</button>
         <p id="resumeCaution" class="layout-note"></p>
@@ -63,6 +73,7 @@
           <strong>Keep these files together</strong>
           <p>This unencrypted ZIP contains both projects and the original log, which may include local paths. Keep the adjusted log separately.</p>
           <button class="button small secondary" type="button" id="resumePack">Save recovery package</button>
+          <p>With a limit set, the ZIP saves the limit and any original count. Reopen it in v2.11 or later. Enter the adjusted count again for each new log.</p>
           <p id="resumePackStatus" role="status"></p>
         </div>
       </div>
@@ -219,10 +230,21 @@
                 <section id="comparePanel" class="hidden" aria-labelledby="compareTitle">
                   <h5 id="compareTitle">Compare the recompiled copy</h5>
                   <p id="compareHint">Compile <strong id="copyName"></strong> and load its full log here. This quick check expects the latest download ID and cannot detect later edits. Keep both ZIPs and both logs if you use separate files.</p>
+                  <fieldset class="page-budget" aria-describedby="compareBudgetHelp">
+                    <legend>Check the venue page limit</legend>
+                    <p id="compareBudgetHelp">Leave both counts blank to use PDF totals. If the venue excludes any pages, enter the counted pages for each copy.</p>
+                    <div class="budget-fields">
+                      <label>Venue page limit<input id="compareLimit" type="text" inputmode="numeric" maxlength="7" placeholder="Optional" autocomplete="off"></label>
+                      <label>Original counted pages<input id="compareOriginalCount" type="text" inputmode="numeric" maxlength="7" placeholder="From log" autocomplete="off"></label>
+                      <label id="compareAdjustedField" class="hidden">Adjusted counted pages<input id="compareAdjustedCount" type="text" inputmode="numeric" maxlength="7" placeholder="From log" autocomplete="off"></label>
+                    </div>
+                    <div id="compareBudget" role="status" aria-atomic="true"></div>
+                  </fieldset>
                   <div id="packageArea" class="package-save hidden">
                     <strong>Resume later with two files</strong>
                     <p>Keep this unencrypted ZIP private. It contains both projects and the original log, including any local paths. Compile the adjusted project separately and keep its full log.</p>
                     <button class="button small secondary" type="button" id="savePackage">Save recovery package</button>
+                    <p>With a limit set, the ZIP saves the limit and any original count. Reopen it in v2.11 or later. Enter the adjusted count again for each new log.</p>
                     <p id="packageStatus" role="status"></p>
                   </div>
                   <div class="log-actions">
@@ -297,6 +319,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.10.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.11.0</span></footer>
 </body>
 </html>

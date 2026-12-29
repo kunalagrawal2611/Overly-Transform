@@ -1,8 +1,8 @@
-import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.10.0';
-import {projectInfo} from './engine.mjs?v=2.10.0';
-import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.10.0';
-import {reconstructLayout} from './resize.mjs?v=2.10.0';
-import {compareLayoutLogs} from './comparison.mjs?v=2.10.0';
+import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.11.0';
+import {projectInfo} from './engine.mjs?v=2.11.0';
+import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.11.0';
+import {reconstructLayout} from './resize.mjs?v=2.11.0';
+import {compareLayoutLogs,pageSettings} from './comparison.mjs?v=2.11.0';
 
 // ZIP32 archive comment. Only a version and combined digest leave the tab.
 // This detects accidental changes. Anyone with the files can recompute it.
@@ -56,25 +56,34 @@ async function verifyDownloads(source,adjusted,before,allowLegacy){
  }
  return checksumVerified;
 }
-export async function createRecoveryPackage(original,before,layout){
+export async function createRecoveryPackage(original,before,layout,input={}){
  checkProjects(original,layout);
  checkLog(before);
+ const settings=pageSettings(input,input.original?analyzeLog(before).pages:undefined);
+ const pages=settings?encode(settings.limit+'\n'+(settings.original??'')+'\n'):undefined;
  const log=encode(before);
  if(log.length>LOG_LIMIT)throw Error('Original log exceeds 4 MiB in UTF-8. Use separate files instead.');
  const source=new Uint8Array(await original.arrayBuffer());
  const adjusted=new Uint8Array(await layout.arrayBuffer());
  await verifyDownloads(source,adjusted,before,false);
- return makePackageZip(source,adjusted,log);
+ return makePackageZip(source,adjusted,log,pages);
 }
 export async function resumePackage(file,after){
  if(!file?.size||file.size>PACKAGE_LIMIT)throw Error('Choose a recovery package created by this app within the supported ZIP and log limits.');
  checkLog(after);
- const [source,adjusted,log]=await readPackageZip(new Uint8Array(await file.arrayBuffer()));
+ const [source,adjusted,log,pages]=await readPackageZip(new Uint8Array(await file.arrayBuffer()));
  let before;
  try{before=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(log);}
  catch{throw Error('The original log in the package is not valid UTF-8.');}
  checkLog(before);
- return compareDownloads(source,adjusted,before,after,false);
+ const result=await compareDownloads(source,adjusted,before,after,false);
+ if(!pages)return result;
+ // Settings are editable preferences. They have a ZIP CRC, and are separate
+ // from the project checksum and the adjusted export ID.
+ const match=/^([1-9]\d{0,5})\n([1-9]\d{0,5})?\n$/.exec(String.fromCharCode(...pages));
+ if(!match)throw Error('Invalid page settings in the recovery package.');
+ const settings=pageSettings({limit:match[1],original:match[2]},result.before.pages);
+ return {...result,pageSettings:settings};
 }
 export async function recoverComparison(original,before,layout,after,allowLegacy=false){
  checkProjects(original,layout);
