@@ -1,3 +1,21 @@
+# Overleaf Transform 2.10.0
+
+December 28, 2026
+
+## Resume a layout comparison with two files
+
+- Choose **Save recovery package** after downloading an adjusted layout. The package contains both project ZIPs and the original compiler log.
+- Compile the adjusted project separately. Open **Resume a layout comparison** and select the recovery package and the adjusted log. The app checks the files, reconstructs the edits and matches the log to the export ID.
+- Use **Separate files** to reopen an existing v2.9.0 comparison and save it as a package. Older v2.8.0 downloads without a checksum still require explicit compatibility and four files.
+
+The package is unencrypted and may include manuscript text, author details and local paths. Keep it private. Upload only the adjusted project ZIP to your compiler. Inspect the PDF for changes made outside the downloaded files.
+
+## Validation
+
+All 134 automated test groups passed. The release candidate compiled nine fictional projects on Overleaf with zero errors. Seven packages reproduced the four-file reports. The app rejected 56 incorrect log pairings and 98 package and log swaps between the candidate and development builds.
+
+The combined article cleared all four overflows on one page. Both IEEE examples retained two intentional overflows, and the spanning table added a page.
+
 # Overleaf Transform 2.9.0
 
 December 28, 2026
