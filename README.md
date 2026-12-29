@@ -4,13 +4,21 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.10.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.10.0/Overleaf_Transform_v2.10.0_Offline.zip)
+**Version 2.11.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.11.0/Overleaf_Transform_v2.11.0_Offline.zip)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
 
+## Check the venue page limit in v2.11.0
+
+1. Enter the current venue limit in **Submission readiness** or the comparison panel. After compiling the adjusted copy, load its full log. The comparison checks each PDF against the same limit, including cases where both PDFs already exceed it.
+2. If the venue excludes any material, count the applicable pages in **each** PDF and enter both counts. The app keeps the PDF totals visible and waits for both counts before giving a verdict. Clear both counts to use the totals again.
+3. Review the result and save the Markdown report. When a spanning table adds a page beyond the limit, try the one-column option and inspect the recompiled PDF for readability. The app does not infer venue rules or change the manuscript to meet a limit.
+
+A package saved with a limit includes the limit and optional original count. Use v2.11.0 or a later compatible build to reopen it. A new adjusted log always needs its own manual count if exclusions apply. Settings are editable, protected by the ZIP integrity check and separate from project verification. Verify them against the current call for papers. Leave the limit blank to save a package compatible with v2.10.0. Older packages still open with the limit blank.
+
 ## Save a layout comparison for later
 
-You can now resume with two files. The recovery package keeps both projects and the original compiler log together. You only need to add the log from compiling the adjusted copy.
+You can resume with two files. The recovery package keeps both projects and the original compiler log together. You only need to add the log from compiling the adjusted copy.
 
 1. Download an adjusted layout ZIP. Choose **Save recovery package** in the comparison panel before closing the tab. Both filenames share the first eight characters of the export ID.
 2. Compile the adjusted project ZIP. Keep the full compiler log from that exact download. Keep the recovery package on your device, outside the compiler.

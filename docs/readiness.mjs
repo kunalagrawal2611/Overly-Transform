@@ -1,7 +1,7 @@
 // A read-only review of the exported project. Never execute TeX or reproduce
 // untrusted excerpts, names, file paths or log messages in the shared checklist.
-import {scanMask} from './engine.mjs?v=2.10.0';
-import {decode} from './zip.mjs?v=2.10.0';
+import {scanMask} from './engine.mjs?v=2.11.0';
+import {decode} from './zip.mjs?v=2.11.0';
 
 const PER_FILE=2*1024*1024,TOTAL=12*1024*1024,LIMIT=40;
 function bucket(){return {total:0,items:[]};}
@@ -219,9 +219,9 @@ function overflowLocation(d,scan){
  const match=hits.length===1?hits[0]:{file,kind:'Layout'};
  return {...match,evidence:inferred?' File inferred from log context.':!explicit&&match.file?' File inferred from the line range.':''};
 }
-const number=s=>/^[1-9]\d{0,5}$/.test(String(s).trim())?Number(s):null;
+export const pageNumber=s=>/^[1-9]\d{0,5}$/.test(String(s).trim())?Number(s):null;
 function pageCheck(log,limit,count){
- const cap=number(limit),entered=number(count),pages=entered||log?.pages;
+ const cap=pageNumber(limit),entered=pageNumber(count),pages=entered||log?.pages;
  const basis=entered?'manual count':'total from log';
  const total=entered&&log?.pages?' The log reports '+log.pages+' total PDF pages.':'';
  if((String(limit).trim()&&!cap)||(String(count).trim()&&!entered))return ['review','Enter whole numbers from 1 to 999999.'];
@@ -321,7 +321,7 @@ export function locationOf(d,r,privateView=false){
  return [file+(privateView&&i>=0?' · '+d.file:''),d.line&&Number.isSafeInteger(d.line)?'line '+d.line:''].filter(Boolean).join(' · ');
 }
 export function readinessMarkdown(result,report){
- const out=['# Submission readiness review','','Overleaf Transform v2.10.0 · '+(result.mode==='anonymous'?'Anonymous review':'Named submission'),'',result.summary,'',result.coverage,
+ const out=['# Submission readiness review','','Overleaf Transform v2.11.0 · '+(result.mode==='anonymous'?'Anonymous review':'Named submission'),'',result.summary,'',result.coverage,
   'This review covers the original converted ZIP. No compilation was performed by the checker. Any imported log is unverified.',
   'File numbers refer to the Included project files list. Names, paths, source excerpts and raw log messages are omitted.'];
  for(const s of result.sections){

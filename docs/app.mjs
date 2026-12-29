@@ -1,12 +1,12 @@
-import {sealLayout,recoverComparison,createRecoveryPackage,resumePackage} from './recovery.mjs?v=2.10.0';
-import {compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.10.0';
-import {planResizes} from './resize.mjs?v=2.10.0';
-import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.10.0';
-import {planTemplateRepairs} from './repairs.mjs?v=2.10.0';
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.10.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.10.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.10.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.10.0';
+import {sealLayout,recoverComparison,createRecoveryPackage,resumePackage} from './recovery.mjs?v=2.11.0';
+import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.11.0';
+import {planResizes} from './resize.mjs?v=2.11.0';
+import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.11.0';
+import {planTemplateRepairs} from './repairs.mjs?v=2.11.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.11.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.11.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.11.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.11.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -27,6 +27,7 @@ function invalidate(){
  clearLog();
  $('pageLimit').value='';
  $('pageCount').value='';
+ syncOriginal();
  $('readinessRows').replaceChildren();
  show('results',false);error('conversionError','');
 }
@@ -394,9 +395,38 @@ $('layoutSave').addEventListener('click',()=>{
 // Bind comparisons to the most recent successful layout export. A pending file
 // read must not revive a report after an edit, new download or project change.
 let comparisonCopy=null,comparisonResult=null,afterRevision=0;
+const pageRevision={compare:0,resume:0};
+function pageInputs(prefix){
+ return {limit:$(prefix+'Limit').value,original:$(prefix+'OriginalCount').value,adjusted:$(prefix+'AdjustedCount').value};
+}
+function refreshBudget(prefix,data){
+ const box=$(prefix+'Budget');
+ box.replaceChildren();
+ delete box.dataset.check;
+ show(prefix+'AdjustedField',!!data);
+ $(prefix+'OriginalCount').placeholder=(data?.before.pages||(prefix==='compare'&&state.result?.report.log?.pages)||'')+' total in log';
+ $(prefix+'AdjustedCount').placeholder=data?data.after.pages+' total in log':'From log';
+ if(!data)return;
+ const check=checkPageLimit(data,pageInputs(prefix));
+ if(!check)return;
+ box.dataset.check=check.status;
+ if(check.message){box.textContent=check.message;return;}
+ for(const line of [check.basis,check.first,check.second,check.advice]){
+  if(!line)continue;
+  const el=document.createElement(line===check.second?'strong':'span');
+  el.textContent=line;
+  box.append(el);
+ }
+}
+function syncOriginal(){
+ $('compareLimit').value=$('pageLimit').value;
+ $('compareOriginalCount').value=$('pageCount').value;
+}
 function clearComparison(keepCopy=false,keepText=false){
  afterRevision++;
  comparisonResult=null;
+ $('compareAdjustedCount').value='';
+ refreshBudget('compare',null);
  if(!keepCopy){
   comparisonCopy=null;
   show('packageArea',false);
@@ -455,6 +485,13 @@ function showComparison(prefix,data,message,caution=comparisonCaution){
   }
   appendComparisonRows(prefix,view);
   text(prefix+'Caution',caution);
+  if(prefix==='resume'){
+   const help=$('compareBudgetHelp').textContent;
+   text('resumeBudgetHelp',data.pageSettings?'Review the saved page settings for this venue. '+help:help);
+   $('resumeLimit').value=data.pageSettings?.limit??'';
+   $('resumeOriginalCount').value=data.pageSettings?.original??'';
+  }
+  refreshBudget(prefix,data);
   show(prefix+'Results');
   return view;
 }
@@ -469,22 +506,24 @@ function compareAdjusted(raw){
 }
 $('compareMore').addEventListener('click',()=>appendComparisonRows('compare',comparisonResult));
 $('compareSave').addEventListener('click',()=>{
- if(comparisonResult)download(new Blob([comparisonMarkdown(comparisonResult.result)],{type:'text/markdown'}),'layout-comparison.md');
+ if(comparisonResult)download(new Blob([comparisonMarkdown(comparisonResult.result,pageInputs('compare'))],{type:'text/markdown'}),'layout-comparison.md');
 });
 // Save only on request. A delayed operation cannot download a stale comparison.
 async function saveRecovery(inputs,button,status,current){
  if(!inputs||!current())return;
+ const prefix=button==='savePackage'?'compare':'resume';
+ const revision=pageRevision[prefix];
  $(button).disabled=true;
  $(status).classList.remove('attention');
  text(status,'Verifying the original log and both downloads…');
  try{
-  const file=await createRecoveryPackage(inputs.original,inputs.before,inputs.layout);
-  if(!current())return;
+  const file=await createRecoveryPackage(inputs.original,inputs.before,inputs.layout,pageInputs(prefix));
+  if(!current()||revision!==pageRevision[prefix])return;
   const name='layout-recovery-'+inputs.id+'.zip';
   download(file,name);
   text(status,'Prepared '+name+'. Reopen “Resume a layout comparison” with this ZIP and the adjusted log.');
  }catch(e){
-  if(!current())return;
+  if(!current()||revision!==pageRevision[prefix])return;
   $(status).classList.add('attention');
   text(status,e.message||'Could not prepare the package. Keep the four separate files.');
  }finally{if(current())$(button).disabled=false;}
@@ -500,6 +539,8 @@ let recoveryRevision=0,recoveredView=null;
 function resetRecovery(){
  recoveryRevision++;
  recoveredView=null;
+ for(const key of ['Limit','OriginalCount','AdjustedCount'])$('resume'+key).value='';
+ refreshBudget('resume',null);
  text('resumeStatus','');
  text('resumePackStatus','');
  $('resumePack').disabled=false;
@@ -536,7 +577,7 @@ $('resumeClear').addEventListener('click',clearRecovery);
 window.addEventListener('pagehide',clearRecovery);
 $('resumeMore').addEventListener('click',()=>appendComparisonRows('resume',recoveredView));
 $('resumeSave').addEventListener('click',()=>{
- if(recoveredView)download(new Blob([comparisonMarkdown(recoveredView.result)],{type:'text/markdown'}),'layout-comparison.md');
+ if(recoveredView)download(new Blob([comparisonMarkdown(recoveredView.result,pageInputs('resume'))],{type:'text/markdown'}),'layout-comparison.md');
 });
 $('resumeRun').addEventListener('click',async()=>{
  resetRecovery();
@@ -696,6 +737,7 @@ $('sizeDownload').addEventListener('click',async()=>{
   comparisonCopy={ids,spans,exportId,inputs};
   show('packageArea',recoverable);
   text('copyName',name);
+  syncOriginal();
   show('comparePanel');
   text('sizeStatus',recoverable?'Copy prepared with a recovery checksum. Compare its next build below.':'Copy prepared without recovery. Compare it in this tab or open the offline app to enable recovery.');
  }catch(e){if(current())text('sizeStatus',e.message);}
@@ -732,6 +774,7 @@ function resetAnalysis(){
  show('clearLog',!!$('logText').value);
 }
 function clearLog(){
+ if($('logText').value||state.result?.report.log)$('pageCount').value='';
  $('logText').value='';
  $('logInput').value='';
  text('logFileName','Up to 4 MiB');
@@ -768,6 +811,7 @@ async function analyzeCurrentLog(){
  }catch(e){if(revision===logRevision)logError(e.message);}
 }
 $('logText').addEventListener('input',()=>{
+ if(state.result?.report.log)$('pageCount').value='';
  resetAnalysis();
  $('logInput').value='';
  text('logFileName','Up to 4 MiB');
@@ -830,7 +874,7 @@ function renderRepairs(result,plan){
 $('repairNotes').addEventListener('click',()=>{
  const ids=selectedRepairs();
  if(!activePlan||!ids.length)return;
- const lines=['# Proposed preamble changes','','Overleaf Transform v2.10.0 · '+activePlan.profile,'',
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.11.0 · '+activePlan.profile,'',
   'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
  for(const c of activePlan.changes)if(ids.includes(c.id)){
   lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',
@@ -903,7 +947,31 @@ function updateReadiness(){
   rows.append(row);
  }
 }
-for(const id of ['pageLimit','pageCount'])$(id).addEventListener('input',updateReadiness);
+function budgetChanged(prefix,savedField){
+ if(savedField){
+  pageRevision[prefix]++;
+  text(prefix==='resume'?'resumePackStatus':'packageStatus','');
+ }
+ refreshBudget(prefix,(prefix==='resume'?recoveredView:comparisonResult)?.result);
+}
+for(const id of ['pageLimit','pageCount'])$(id).addEventListener('input',()=>{
+ syncOriginal();
+ updateReadiness();
+ budgetChanged('compare',true);
+});
+for(const prefix of ['compare','resume']){
+ for(const key of ['Limit','OriginalCount','AdjustedCount']){
+  $(prefix+key).addEventListener('input',()=>{
+   const savedField=key!=='AdjustedCount';
+   if(prefix==='compare'&&savedField){
+    $('pageLimit').value=$('compareLimit').value;
+    $('pageCount').value=$('compareOriginalCount').value;
+    updateReadiness();
+   }
+   budgetChanged(prefix,savedField);
+  });
+ }
+}
 $('downloadReadiness').addEventListener('click',()=>{
  if(!state.result?.review)return;
  const {review,report}=state.result;
