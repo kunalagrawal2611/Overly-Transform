@@ -1,3 +1,20 @@
+# Overleaf Transform 2.11.0
+
+December 28, 2026
+
+## Venue page limits in layout comparisons
+
+- Enter a limit once for the original and adjusted copies. The browser and Markdown report show whether each copy fits and how many pages it exceeds the limit by.
+- Use the log totals or enter a count for each PDF if the venue excludes pages. A missing second count keeps the check incomplete.
+- Save the limit and original count in a recovery ZIP. Check restored settings and enter a new adjusted count when needed. Older apps require a package saved without the limit.
+- For an over-limit spanning table, try fitting it to one column and review readability. The checker leaves layout decisions to the author.
+
+## Validation
+
+The release candidate passed 140 automated test groups. All three IEEE examples compiled on Overleaf with zero errors. With a one-page test limit, the fitted table stayed on page one. The spanning table moved to page two and the checker flagged the extra page. Both copies retained two intentional overflow warnings.
+
+Recovery checks accepted all 51 matching exports and rejected 2,550 mismatched logs. The checker uses the venue limit you enter. Review the PDF and current submission rules before choosing a layout.
+
 # Overleaf Transform 2.10.0
 
 December 28, 2026
