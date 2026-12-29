@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {encode,decode,makeProjectZip,readZip,makeZip,makePackageZip,PACKAGE_LIMIT} from '../docs/zip.mjs';
 import {planResizes,reconstructLayout} from '../docs/resize.mjs';
 import {sealLayout,recoverComparison,createRecoveryPackage,resumePackage} from '../docs/recovery.mjs';
-import {comparisonMarkdown} from '../docs/comparison.mjs';
+import {checkPageLimit,comparisonMarkdown} from '../docs/comparison.mjs';
 
 const tex=String.raw;
 const src=tex`\documentclass{article}
@@ -197,3 +197,67 @@ const atLimit=await createRecoveryPackage(original,exactLog,checked);
 assert.equal((await readZip(await atLimit.arrayBuffer())).get('original.log').length,4*1024*1024);
 await assert.rejects(createRecoveryPackage(original,exactLog+' ',checked),/4 MiB/);
 pass('Preserve original log text at the exact 4 MiB boundary and reject one byte more');
+
+const spanResult={...recovered,after:{...recovered.after,pages:2},pageDelta:1,spanning:1};
+const over=checkPageLimit(spanResult,{limit:'1'});
+assert.equal(over.status,'over');
+assert.match(over.first,/At limit/);
+assert.match(over.second,/Over by 1 page$/);
+assert.match(over.advice,/one column.*readable/);
+assert.equal(checkPageLimit(spanResult,{limit:2}).status,'at');
+assert.equal(checkPageLimit(spanResult,{limit:' 3 '}).status,'within');
+assert.equal(checkPageLimit(recovered,{}),null);
+assert.equal(comparisonMarkdown(recovered,{limit:'',original:1}),md);
+pass('Distinguish under, at and over the limit, with no report changes for an unset limit');
+for(const n of [3,4]){
+ const overBoth=checkPageLimit({before:{pages:n},after:{pages:3}},{limit:1});
+ assert.equal(overBoth.status,'over');
+ assert.match(overBoth.second,/Over by 2 pages/);
+ assert.match(overBoth.advice,/Both copies/);
+}
+assert.equal(checkPageLimit({before:{pages:3},after:{pages:1}},{limit:2}).status,'within');
+pass('Use absolute limits even for unchanged and reduced totals');
+for(const partial of [{original:1},{adjusted:1}]){
+ assert.equal(checkPageLimit(spanResult,{limit:1,...partial}).status,'pending');
+ assert.match(comparisonMarkdown(spanResult,{limit:1,...partial}),/Check incomplete/);
+}
+const counts=checkPageLimit(spanResult,{limit:1,original:1,adjusted:1});
+assert.equal(counts.basis,'Counted pages');
+assert.equal(counts.status,'at');
+assert.equal(spanResult.after.pages,2);
+pass('Count exclusions independently without changing the measured PDF totals');
+for(const input of [{original:2},{adjusted:3},{adjusted:'1.1'},{limit:'0'},{original:'01'},{limit:'1000000'},{limit:'<tag>'}]){
+ const prefs={limit:1,...input};
+ assert.equal(checkPageLimit(spanResult,prefs).status,'review');
+ assert.doesNotMatch(comparisonMarkdown(spanResult,prefs),/<tag>|Within limit|At limit/);
+}
+await assert.rejects(createRecoveryPackage(original,log,checked,{limit:1,original:2}),/exceed/);
+await assert.rejects(createRecoveryPackage(original,log,checked,{limit:'-2'}),/whole/);
+pass('Reject invalid limits and counts above the PDF totals without echoing input');
+const savedCap=await createRecoveryPackage(original,log,checked,{limit:999999});
+const restoredCap=await resumePackage(savedCap,after);
+assert.deepEqual(restoredCap.pageSettings,{limit:999999,original:null});
+assert.match(comparisonMarkdown(restoredCap),/1 of 999999/);
+assert.equal(comparisonMarkdown(restoredCap,{}),md);
+const savedManual=await createRecoveryPackage(original,log,checked,{limit:1,original:1,adjusted:1});
+const v2bytes=new Uint8Array(await savedManual.arrayBuffer());
+const v2=await readZip(v2bytes,{preservePaths:true});
+assert.equal(v2.size,4);
+for(const [k,v] of unpacked)assert.deepEqual(v2.get(k.replace('v1/','v2/')),v);
+assert.equal(decode(v2.get('recovery-v2/pages.txt')),'1\n1\n');
+const restoredManual=await resumePackage(savedManual,after);
+assert.equal(checkPageLimit(restoredManual).status,'pending');
+assert.match(comparisonMarkdown(restoredManual),/Enter the adjusted/);
+pass('Round-trip saved limits and original counts while requiring a fresh adjusted count');
+for(const value of ['0\n\n','1\n0\n','1\n2\n','1\n\n\n','1\n1\n1\n','1\n','-1\n\n','01\n\n','1234567\n\n']){
+ await assert.rejects(resumePackage(makePackageZip(sourceBytes,bytes,encode(log),encode(value)),after),/page settings|exceed/);
+}
+for(const map of [new Map(v2).set('extra.txt','abc'),new Map(unpacked).set('recovery-v2/pages.txt','2\n\n'),new Map(v2).set('recovery-v2/pages.txt','1'.repeat(15))]){
+ await assert.rejects(resumePackage(makeZip(map),after),/recovery package/);
+}
+const damage=v2bytes.slice();
+damage[Buffer.from(damage).indexOf('recovery-v2/pages.txt')+'recovery-v2/pages.txt'.length]^=1;
+await assert.rejects(resumePackage(new Blob([damage]),after),/integrity/);
+await assert.rejects(resumePackage(savedManual,after.replace(copy.exportId,'a'.repeat(32))),/mismatch/);
+await assert.rejects(resumePackage(makePackageZip(repacked,bytes,encode(log),encode('1\n\n')),after),/Checksum mismatch/);
+pass('Validate versioned settings, exact entry list, CRC, export ID and project checksum');
