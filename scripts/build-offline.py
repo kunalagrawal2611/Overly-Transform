@@ -15,7 +15,7 @@ def module(name):
  body=re.sub(r"^import \{(.+?)\} from '\./(\w+)\.mjs\?v=[^']+';",imports,body,flags=re.M)
  assert not re.search(r'^import |^export |</script',body,re.M|re.I)
  return 'const '+name+'=(()=>{\n'+body+'\nreturn {'+','.join(funcs)+'};\n})();\n'
-js=''.join(module(n) for n in ['zip','layout','diagnostics','engine','readiness','repairs','equations','exportid','resize','comparison','recovery','app'])
+js=''.join(module(n) for n in ['zip','layout','diagnostics','engine','readiness','repairs','equations','exportid','resize','comparison','recovery','alternatives','app'])
 css=source('styles.css')
 html=source('index.html').replace("script-src 'self'",'script-src '+integrity(js)).replace("style-src 'self'",'style-src '+integrity(css))
 html=re.sub(r'<link rel="stylesheet".*?>',lambda m:'<style>'+css+'</style>',html)
