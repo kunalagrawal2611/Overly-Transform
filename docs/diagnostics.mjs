@@ -1,4 +1,4 @@
-import {layoutCollector} from './layout.mjs?v=2.11.0';
+import {layoutCollector} from './layout.mjs?v=2.12.0';
 // Shared by the browser and Node. Treat project contents and logs as data.
 export const LOG_LIMIT=4*1024*1024;
 const guidance={
@@ -132,7 +132,7 @@ function joinedWarning(msg,next){
  if(/(?:on input line|at lines?|at line)\s*$/i.test(msg)&&/^\s*\d/.test(next))return msg.trimEnd()+' '+next.trimStart();
  return msg+next;
 }
-export function analyzeLog(raw,onWarning){
+export function analyzeLog(raw,onWarning,onSpacing){
  if(typeof raw!=='string'||raw.length>LOG_LIMIT||raw.includes('\0')||new TextEncoder().encode(raw).length>LOG_LIMIT)throw Error('Choose a plain-text compiler log up to 4 MiB.');
  let errors=0,warnings=0,pages=null,recognized=false;
  const issues=[],seen=new Map(),counts={};
@@ -141,10 +141,10 @@ export function analyzeLog(raw,onWarning){
  let root='',runs=0,roots=0;
  const lines=raw.replace(/\r\n?/g,'\n').split('\n',150001);
  if(lines.length>150000)throw Error('Log exceeds 150,000 lines. Paste the relevant section.');
- function add(code,message,file,line,severity='error',contextFile=''){
+ function add(code,message,file,line,severity='error',contextFile='',hint=''){
   // Optional observer sees every non-layout warning before grouping or display limits.
   if(typeof onWarning==='function'&&severity==='warning'&&code!=='overflow'&&code!=='underfull')
-   onWarning(code,message,file||contextFile||'',line);
+   onWarning(code,message,file||contextFile||'',line,hint);
   const issue=finding(code,message,file,line,severity);
   if(contextFile)issue.contextFile=contextFile;
   const key=JSON.stringify(issue);
@@ -186,6 +186,11 @@ export function analyzeLog(raw,onWarning){
     ?msg+following:joinedWarning(msg,following);
    line??=Number(full.match(/(?:input line|at lines?|detected at line)\s+(\d+)/i)?.[1])||null;
    layout.record(full,file,context,line);
+   // Only canonical output-routine spacing, with an explicit badness value.
+   if(onSpacing&&!file&&!line&&full.startsWith('Underfull')){
+    const m=/^Underfull \\vbox \(badness (\d{1,5})\) (?:has occurred )?while \\output is active(?: \[\])?$/.exec(full);
+    if(m&&Number(m[1])<=10000)onSpacing(Number(m[1]));
+   }
    add(/^Underfull/.test(msg)?'underfull':'overflow',full,file,line,'warning',file?'':context);continue;
   }
   if(/^Missing character:\s*There is no\b/i.test(msg)){
@@ -200,7 +205,7 @@ export function analyzeLog(raw,onWarning){
   if(/^(?:LaTeX(?: Font)?|Package \S+|Class \S+|Module \S+|pdfTeX|Lua(?:HB)?TeX|XeTeX|LaTeX3) Warning:|^Warning--|^(?:pdfTeX|Lua(?:HB)?TeX|XeTeX) warning\b/i.test(msg)){
    const wrapped=joinedWarning(msg,following);
    line??=Number(wrapped.match(/input line\s+(\d+)/i)?.[1])||null;
-   add(category(wrapped)||'warning',wrapped,file,line,'warning');continue;
+   add(category(wrapped)||'warning',wrapped,file,line,'warning','',context);continue;
   }
   if(/^No pages of output|^No PDF output|^Fatal error occurred|^==>\s*Fatal error/i.test(msg)){
    if(!errors)add('no-output',msg,file,line);

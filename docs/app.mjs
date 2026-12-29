@@ -1,12 +1,13 @@
-import {sealLayout,recoverComparison,createRecoveryPackage,resumePackage} from './recovery.mjs?v=2.11.0';
-import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.11.0';
-import {planResizes} from './resize.mjs?v=2.11.0';
-import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.11.0';
-import {planTemplateRepairs} from './repairs.mjs?v=2.11.0';
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.11.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.11.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.11.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.11.0';
+import {emptyOptions,addOption,removeOption,rankOptions,criteria,reviewLabel,optionsMarkdown} from './alternatives.mjs?v=2.12.0';
+import {sealLayout,openDownloads,createRecoveryPackage,openPackage} from './recovery.mjs?v=2.12.0';
+import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.12.0';
+import {planResizes} from './resize.mjs?v=2.12.0';
+import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.12.0';
+import {planTemplateRepairs} from './repairs.mjs?v=2.12.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.12.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.12.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.12.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.12.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -492,6 +493,9 @@ function showComparison(prefix,data,message,caution=comparisonCaution){
    $('resumeOriginalCount').value=data.pageSettings?.original??'';
   }
   refreshBudget(prefix,data);
+  show(prefix+'Add',prefix==='resume'?data.checksumVerified:!!comparisonCopy?.inputs);
+  $(prefix+'Add').disabled=false;
+  text(prefix+'AddStatus','');
   show(prefix+'Results');
   return view;
 }
@@ -501,6 +505,7 @@ function compareAdjusted(raw){
  try{
   const data=compareLayoutLogs($('logText').value,raw,result.report,result.scan,resizePlan,copy.ids,copy.spans,copy.exportId);
   comparisonResult=showComparison('compare',data,'Export ID matched');
+  comparisonResult.adjusted=raw;
   show('clearAfter');
  }catch(e){compareProblem(e.message);}
 }
@@ -591,10 +596,12 @@ $('resumeRun').addEventListener('click',async()=>{
   if((!bundled&&before.size>LOG_LIMIT)||after.size>LOG_LIMIT)throw Error('Each compiler log must be 4 MiB or smaller.');
   const [left,right]=await Promise.all([bundled?null:before.text(),after.text()]);
   if(revision!==recoveryRevision)return;
-  const data=bundled?await resumePackage(bundle,right):await recoverComparison(original,left,layout,right,legacy);
+  const opened=bundled?await openPackage(bundle,right):await openDownloads(original,left,layout,right,legacy);
+  const data=opened.result;
   if(revision!==recoveryRevision)return;
   const message=data.checksumVerified?'Checksum, files and export ID matched':'No saved checksum. Reconstructed files and export ID matched';
   recoveredView=showComparison('resume',data,message,'Edits made outside the supplied ZIPs cannot be ruled out. '+comparisonCaution);
+  recoveredView.opened=opened;
   if(!bundled&&data.checksumVerified){
    recoveredView.inputs={original,before:left,layout,id:/^OT-Layout-Copy: ([0-9a-f]{8})/m.exec(right)?.[1]||'saved'};
    show('resumePackArea');
@@ -874,7 +881,7 @@ function renderRepairs(result,plan){
 $('repairNotes').addEventListener('click',()=>{
  const ids=selectedRepairs();
  if(!activePlan||!ids.length)return;
- const lines=['# Proposed preamble changes','','Overleaf Transform v2.11.0 · '+activePlan.profile,'',
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.12.0 · '+activePlan.profile,'',
   'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
  for(const c of activePlan.changes)if(ids.includes(c.id)){
   lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',
@@ -977,3 +984,149 @@ $('downloadReadiness').addEventListener('click',()=>{
  const {review,report}=state.result;
  download(new Blob([readinessMarkdown(review,report)],{type:'text/markdown'}),'submission-readiness.md');
 });
+
+// Keep summaries separate from the editable comparison and recovery inputs.
+// Replacing the board also invalidates any unfinished verification.
+let board=emptyOptions();
+const optionFields=[
+ ['Rank','rank'],['PDF pages','pages'],['Counted pages','manual'],['Venue limit','fit'],
+ ['Overflows','overflow'],['New notices','added'],['Larger overflows','worse'],
+ ['Other warnings','other'],['Loose spacing','spacing'],['To review','review'],['Decision','choice']
+];
+function optionButton(label,name,handler){
+ const button=document.createElement('button');
+ button.type='button';
+ button.textContent=label;
+ button.className='button small '+(label==='Remove'?'textbtn':'secondary');
+ button.setAttribute('aria-label',label+' '+name);
+ button.addEventListener('click',handler);
+ return button;
+}
+function updateRanks(){
+ const result=rankOptions(board);
+ text('optionsAdvice',result.message);
+ $('optionsAdvice').dataset.status=result.provisional&&result.winner?'provisional':result.status;
+ text('optionsReview',result.note||'');
+ show('optionsReview',!!result.note);
+ $('optionsTable').classList.toggle('provisional',!!result.provisional);
+ text('optionsChoice',board.choice?'Your choice · '+board.choice:'No copy chosen');
+ const table=$('optionsTable');
+ result.rows.forEach((row,i)=>{
+  for(const line of table.rows)line.cells[i+1].classList.toggle('preferred',row.name===result.winner);
+  optionFields.forEach(([,field],j)=>{
+   const cell=table.rows[j+1].cells[i+1];
+   if(field==='choice'){
+    const selected=board.choice===row.name;
+    cell.firstChild.setAttribute('aria-pressed',String(selected));
+    cell.firstChild.textContent=selected?'Chosen':'Choose';
+   }else if(field!=='manual'){
+    cell.textContent=field==='review'?reviewLabel(row):field==='rank'?(row.rank?'#'+row.rank:'—'):row[field]??'—';
+   }
+  });
+ });
+}
+function renderOptions(next){
+ board=next;
+ const n=board.rows.length;
+ text('optionCount',n?' · '+(n-1)+' of 3 added':'');
+ show('optionsClear',!!n);
+ show('optionsBody',!!n);
+ $('optionsLimit').value=board.limit;
+ const table=$('optionsTable');
+ table.replaceChildren();
+ if(!n){
+  text('optionsAdvice','');
+  text('optionsReview','');
+  text('optionsChoice','');
+  return;
+ }
+ const head=table.createTHead().insertRow(),body=table.createTBody();
+ function heading(line,label,scope){
+  const cell=document.createElement('th');
+  cell.scope=scope;
+  cell.textContent=label;
+  line.append(cell);
+  return cell;
+ }
+ heading(head,'Layout','col');
+ for(const row of board.rows){
+  const cell=heading(head,row.name,'col');
+  const details=document.createElement('small');
+  details.textContent=row.description;
+  cell.append(details);
+  if(row.id){
+   const code=document.createElement('small');
+   code.textContent='ZIP · '+row.id.slice(0,8);
+   cell.append(code,optionButton('Remove',row.name,()=>renderOptions(removeOption(board,row.name))));
+  }
+ }
+ for(const [label,field] of optionFields){
+  const line=body.insertRow();
+  heading(line,label,'row');
+  board.rows.forEach((row,i)=>{
+   const cell=line.insertCell();
+   if(field==='manual'){
+    const input=document.createElement('input');
+    input.type='text';
+    input.inputMode='numeric';
+    input.autocomplete='off';
+    input.setAttribute('aria-label',row.name+' counted pages');
+    input.value=row.manual;
+    input.placeholder=row.pages+' total';
+    input.addEventListener('input',()=>{
+     board={...board,choice:null,rows:board.rows.map((r,k)=>k===i?{...r,manual:input.value}:r)};
+     updateRanks();
+    });
+    cell.append(input);
+   }else if(field==='choice'){
+    cell.append(optionButton('Choose',row.name,()=>{
+     board={...board,choice:board.choice===row.name?null:row.name};
+     updateRanks();
+    }));
+   }
+  });
+ }
+ updateRanks();
+}
+text('optionsCriteria',criteria);
+$('optionsLimit').addEventListener('input',()=>{
+ board={...board,choice:null,limit:$('optionsLimit').value.trim()};
+ updateRanks();
+});
+$('optionsLoad').addEventListener('click',()=>{
+ $('resumePanel').open=true;
+ clearRecovery();
+ $('resumePanel').scrollIntoView({block:'start'});
+ $($('resumeByPackage').checked?'resumeBundle':'resumeOriginal').focus({preventScroll:true});
+});
+$('optionsReset').addEventListener('click',()=>{
+ renderOptions({...board,choice:null,rows:board.rows.map(r=>({...r,manual:''}))});
+});
+$('optionsSave').addEventListener('click',()=>{
+ if(board.rows.length)download(new Blob([optionsMarkdown(board)],{type:'text/markdown'}),'layout-options.md');
+});
+function clearOptions(){renderOptions(emptyOptions());}
+$('optionsClear').addEventListener('click',clearOptions);
+window.addEventListener('pagehide',clearOptions);
+for(const prefix of ['resume','compare']){
+ const button=$(prefix+'Add');
+ const current=()=>prefix==='resume'?recoveredView:comparisonResult;
+ button.addEventListener('click',async()=>{
+  const view=current(),snapshot=board,input=comparisonCopy?.inputs;
+  if(!view)return;
+  button.disabled=true;
+  text(prefix+'AddStatus','Checking this copy…');
+  try{
+   const opened=view.opened||await openDownloads(input.original,input.before,input.layout,view.adjusted);
+   if(view!==current())return;
+   if(board!==snapshot)throw Error('The comparison changed. Add this layout again.');
+   renderOptions(addOption(board,opened,pageInputs(prefix)));
+   text(prefix+'AddStatus','');
+   $('optionsPanel').open=true;
+   $('optionsPanel').scrollIntoView({block:'start'});
+   $('optionsPanel').querySelector('summary').focus({preventScroll:true});
+  }catch(e){
+   if(view===current())text(prefix+'AddStatus',e.message||'Unable to compare this copy.');
+  }finally{if(view===current())button.disabled=false;}
+ });
+}
