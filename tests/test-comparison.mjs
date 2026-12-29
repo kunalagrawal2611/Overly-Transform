@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {compareLayoutLogs,comparisonSummary,comparisonMarkdown,comparisonRows} from '../docs/comparison.mjs';
+import {compareLayoutEvidence,compareLayoutLogs,comparisonSummary,comparisonMarkdown,comparisonRows} from '../docs/comparison.mjs';
 
 const privateName='parts/reviewer-secret.tex';
 const report={main:'main.tex',files:['main.tex',privateName],target:{className:'article'}};
@@ -152,5 +152,45 @@ test('An unlocated increased overflow still appears in the summary and report',(
   assert.match(text,/1 page added/);
   assert.match(text,/0 confirmed new/);
   assert.match(text,/to review across both logs/);
+ }
+});
+
+const proof=(left,right)=>compareLayoutEvidence(build(left),build(right)+'\nOT-Layout-Copy: '+expected,report,scan,plan,['math'],[],expected);
+const space=n=>'Underfull \\vbox (badness '+n+') has occurred while \\output is active []';
+const pkg=(n,word='private-token')=>'Package folded Warning: '+word+' on input line '+n+'.';
+test('Compare vertical spacing by severity and multiplicity without assigning a location',()=>{
+ const a=[space(1200),space(9500),space(1200)];
+ const r=proof(a,[...a].reverse());
+ assert.deepEqual(r.evidence,{spacing:3,packages:0});
+ assert.equal(r.result.counts.manualAfter,3);
+ assert.equal(r.result.counts.manualBefore,3);
+ assert.equal(r.result.counts.remaining,0);
+ for(const b of [[],a.slice(1),[space(9500),space(9500),space(1200)],[...a,space(900)]])
+  assert.equal(proof(a,b).evidence,null);
+});
+test('Require a complete, canonical output notice with a valid severity',()=>{
+ for(const msg of [space(10001),space(45)+' changed',space(5).replace('vbox','hbox'),
+  'Underfull \\vbox while \\output is active','Overfull \\vbox (3pt too high) while \\output is active']){
+  assert.equal(proof([msg],[msg]).evidence,null);
+ }
+});
+test('Match package text and tracked source lines across edit offsets only',()=>{
+ const r=proof([pkg(25)],[pkg(27)]);
+ assert.deepEqual(r.evidence,{spacing:0,packages:1});
+ assert.equal(r.result.counts.manualAfter,1);
+ assert.doesNotMatch(JSON.stringify(r),/private-token|reviewer-secret|folded/);
+ for(const b of [[pkg(28)],[pkg(27,'different')],[pkg(27),pkg(27)],[')',pkg(27)]]){
+  assert.equal(proof([pkg(25)],b).evidence,null);
+ }
+ assert.equal(proof([pkg(6)],[pkg(6)]).evidence,null);
+ assert.equal(proof([pkg(90)],[') )',pkg(92)]).evidence,null);
+});
+test('Matching one group cannot excuse an unmatched overflow or critical warning',()=>{
+ const a=[space(10000),pkg(25)],b=[pkg(27),space(10000)];
+ assert.deepEqual(proof(a,b).evidence,{spacing:1,packages:1});
+ for(const msg of ['Overfull \\hbox (3pt too wide) while \\output is active',
+  'Package refs Warning: Reference missing undefined on input line 3.',
+  'main.tex:4: Overfull \\hbox (2pt too wide) in paragraph at lines 9--10']){
+  assert.equal(proof([...a,msg],[...b,msg]).evidence,null);
  }
 });

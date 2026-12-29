@@ -1,8 +1,8 @@
-import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.11.0';
-import {projectInfo} from './engine.mjs?v=2.11.0';
-import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.11.0';
-import {reconstructLayout} from './resize.mjs?v=2.11.0';
-import {compareLayoutLogs,pageSettings} from './comparison.mjs?v=2.11.0';
+import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.12.0';
+import {projectInfo} from './engine.mjs?v=2.12.0';
+import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.12.0';
+import {reconstructLayout} from './resize.mjs?v=2.12.0';
+import {compareLayoutEvidence,pageSettings} from './comparison.mjs?v=2.12.0';
 
 // ZIP32 archive comment. Only a version and combined digest leave the tab.
 // This detects accidental changes. Anyone with the files can recompute it.
@@ -20,8 +20,12 @@ async function digest(bytes){
  const hash=await crypto.subtle.digest('SHA-256',bytes);
  return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
 }
+const logBytes=before=>encode(before.replace(/\r\n?/g,'\n').trimEnd());
+async function baselineKey(original,before){
+ return await digest(original)+'|'+await digest(logBytes(before));
+}
 async function fingerprint(original,layout,before){
- const log=encode(before.replace(/\r\n?/g,'\n').trimEnd());
+ const log=logBytes(before);
  return prefix+await digest(encode([prefix,await digest(original),await digest(layout),await digest(log)].join('|')));
 }
 export async function sealLayout(archive,original,before){
@@ -68,7 +72,12 @@ export async function createRecoveryPackage(original,before,layout,input={}){
  await verifyDownloads(source,adjusted,before,false);
  return makePackageZip(source,adjusted,log,pages);
 }
+// Existing callers receive the same public comparison. The chooser also needs
+// the verified baseline and selected edit kinds, never the manuscript or log.
 export async function resumePackage(file,after){
+ return (await openPackage(file,after)).result;
+}
+export async function openPackage(file,after){
  if(!file?.size||file.size>PACKAGE_LIMIT)throw Error('Choose a recovery package created by this app within the supported ZIP and log limits.');
  checkLog(after);
  const [source,adjusted,log,pages]=await readPackageZip(new Uint8Array(await file.arrayBuffer()));
@@ -76,16 +85,19 @@ export async function resumePackage(file,after){
  try{before=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(log);}
  catch{throw Error('The original log in the package is not valid UTF-8.');}
  checkLog(before);
- const result=await compareDownloads(source,adjusted,before,after,false);
- if(!pages)return result;
+ const opened=await compareDownloads(source,adjusted,before,after,false);
+ if(!pages)return opened;
  // Settings are editable preferences. They have a ZIP CRC, and are separate
  // from the project checksum and the adjusted export ID.
  const match=/^([1-9]\d{0,5})\n([1-9]\d{0,5})?\n$/.exec(String.fromCharCode(...pages));
  if(!match)throw Error('Invalid page settings in the recovery package.');
- const settings=pageSettings({limit:match[1],original:match[2]},result.before.pages);
- return {...result,pageSettings:settings};
+ const settings=pageSettings({limit:match[1],original:match[2]},opened.result.before.pages);
+ return {...opened,result:{...opened.result,pageSettings:settings}};
 }
 export async function recoverComparison(original,before,layout,after,allowLegacy=false){
+ return (await openDownloads(original,before,layout,after,allowLegacy)).result;
+}
+export async function openDownloads(original,before,layout,after,allowLegacy=false){
  checkProjects(original,layout);
  checkLog(before);
  checkLog(after);
@@ -105,6 +117,10 @@ async function compareDownloads(source,adjusted,before,after,allowLegacy){
  if(!target)throw Error('Cannot identify the original template.');
  const report={main,target,files:[...files.keys()].sort()};
  const {plan,ids,spans,exportId,scan}=await reconstructLayout(files,report,before,saved);
- const result=compareLayoutLogs(before,after,report,scan,plan,ids,spans,exportId);
- return {...result,recovered:true,checksumVerified};
+ const {result,evidence}=compareLayoutEvidence(before,after,report,scan,plan,ids,spans,exportId);
+ const recovered={...result,recovered:true,checksumVerified};
+ if(!checksumVerified)return {result:recovered,identity:null};
+ const kinds=plan.changes.filter(c=>ids.includes(c.id)).map(c=>c.kind);
+ const baseline=await baselineKey(source,before);
+ return {result:recovered,identity:{baseline,exportId,kinds,evidence}};
 }

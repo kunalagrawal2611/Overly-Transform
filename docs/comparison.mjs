@@ -1,20 +1,22 @@
-import {pageNumber} from './readiness.mjs?v=2.11.0';
-import {requireExportId,hasExportTag} from './exportid.mjs?v=2.11.0';
+import {pageNumber} from './readiness.mjs?v=2.12.0';
+import {requireExportId,hasExportTag} from './exportid.mjs?v=2.12.0';
 // Only numeric coordinates, counts and fixed labels may leave this module.
 // The revision is supplied by the user. No TeX is executed or inferred from a log.
-import {analyzeLog} from './diagnostics.mjs?v=2.11.0';
-import {points} from './layout.mjs?v=2.11.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.12.0';
+import {points} from './layout.mjs?v=2.12.0';
 
 function readBuild(value,report,side){
- const other=new Map();
- const log=analyzeLog(value,(code,message,path,line)=>{
+ const other=new Map(),spacing=new Map();
+ const log=analyzeLog(value,(code,message,path,line,hint)=>{
   const key=JSON.stringify([code,message,path,line]);
   if(!other.has(key)){
    if(other.size>=2000)throw Error('Too many distinct warnings to compare safely.');
-   other.set(key,{code,message,path,line,count:0});
+   other.set(key,{code,message,path,line,hint,count:0});
   }
-  other.get(key).count++;
- });
+  const item=other.get(key);
+  if(item.hint!==hint)item.hint='';
+  item.count++;
+ },badness=>spacing.set(badness,(spacing.get(badness)||0)+1));
  const raw=value.replace(/\r\n?/g,'\n');
  if(log.errors)throw Error(side+' build has '+log.errors+' compiler error'+(log.errors===1?'':'s')+'. Resolve errors before comparing layout.');
  const header=raw.match(/^This is (pdfTeX|XeTeX|Lua(?:HB)?TeX)\b/m);
@@ -32,7 +34,7 @@ function readBuild(value,report,side){
   /\(\.\/iclr2027_conference\.sty\b/.test(raw),[...new Set([...raw.matchAll(/<use ([^>\n]{1,500})>/g)].map(m=>m[1]))].sort()];
  const totals={pages:log.pages,overflow:log.layout.overflow,spacing:log.layout.spacing,
   other:[...other.values()].reduce((n,x)=>n+x.count,0),max:log.layout.max};
- return {totals,groups:log.layout.groups,other,signature:JSON.stringify(features),sizing:/^\\OTlayoutbox=\\box\d+/m.test(raw)};
+ return {totals,groups:log.layout.groups,other,spacing,signature:JSON.stringify(features),sizing:/^\\OTlayoutbox=\\box\d+/m.test(raw)};
 }
 
 // Every replacement is measured in original line coordinates. Treat a rewritten
@@ -112,7 +114,42 @@ function classify(build,mapping,report,after){
  }
  return items;
 }
-export function compareLayoutLogs(before,after,report,scan,plan,ids,spans,expectedId){
+// Compare only two narrowly defined kinds of unlocated notices. Never use
+// equal totals alone. The map keys are transient and never leave this module.
+function reviewEvidence(a,b,mapping,report,counts){
+ if(!counts.manualBefore||counts.manualBefore!==counts.manualAfter)return null;
+ function profile(build,after){
+  const entries=new Map();
+  let spacing=0,packages=0;
+  for(const [badness,n] of build.spacing){
+   entries.set(badness,n);
+   spacing+=n;
+  }
+  for(const w of build.other.values()){
+   if(w.code!=='warning'||w.path||!w.line||!w.hint||!report.files.includes(w.hint))continue;
+   // A file inferred from TeX nesting is weaker evidence than file:line.
+   // Require the same package, message, file and unchanged source line.
+   const suffix=' on input line '+w.line+'.';
+   if(!/^Package [\w.-]+ Warning: /.test(w.message)||!w.message.endsWith(suffix))continue;
+   const loc=mapping.locate(w.hint,w.line,w.line,after);
+   if(!Array.isArray(loc?.key))continue;
+   const key=JSON.stringify([w.message.slice(0,-suffix.length),w.hint,loc.key]);
+   entries.set(key,(entries.get(key)||0)+w.count);
+   packages+=w.count;
+  }
+  return {entries,spacing,packages};
+ }
+ const left=profile(a,false),right=profile(b,true);
+ if(left.spacing+left.packages!==counts.manualBefore||
+    right.spacing+right.packages!==counts.manualAfter||
+    left.entries.size!==right.entries.size)return null;
+ for(const [key,n] of left.entries)if(right.entries.get(key)!==n)return null;
+ return {spacing:left.spacing,packages:left.packages};
+}
+export function compareLayoutLogs(...args){
+ return compareLayoutEvidence(...args).result;
+}
+export function compareLayoutEvidence(before,after,report,scan,plan,ids,spans,expectedId){
  requireExportId(after,expectedId);
  if(hasExportTag(before))throw Error('The original log already has a layout ID. Compile the original ZIP first.');
  const mapping=lineMap(report,scan,plan,ids,spans);
@@ -141,7 +178,8 @@ export function compareLayoutLogs(before,after,report,scan,plan,ids,spans,expect
  const worsened=rows.filter(x=>x.status==='remaining'&&x.oldAmount!==null&&x.newAmount>x.oldAmount).length;
  const order=['new','manualAfter','manualBefore','remaining','resolved'];
  rows.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status));
- return {idMatched:true,before:a.totals,after:b.totals,worsened,pageDelta:b.totals.pages-a.totals.pages,counts,rows,edits:ids.length,spanning:spans.length};
+ const result={idMatched:true,before:a.totals,after:b.totals,worsened,pageDelta:b.totals.pages-a.totals.pages,counts,rows,edits:ids.length,spanning:spans.length};
+ return {result,evidence:reviewEvidence(a,b,mapping,report,counts)};
 }
 export function comparisonSummary(result){
  const {pageDelta:n,counts:c}=result;

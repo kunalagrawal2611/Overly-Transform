@@ -1,3 +1,19 @@
+# Overleaf Transform 2.12.0
+
+December 29, 2026
+
+## Compare compiled layouts
+
+- Compare an original conversion with up to three adjusted copies. Add each layout after checking its compiler log, or reopen a recovery package and its matching log.
+- See page totals, counted pages, overflows and warning changes side by side. Set a venue limit to get a recommendation. The original can win, and equal results share a rank.
+- Review provisional recommendations when vertical spacing notices have the same severity and frequency or package warnings match at inferred source lines after edits. Inspect the PDFs and logs before choosing.
+- Copies over the limit with unmatched warnings stay visible without a rank. Ranking pauses if one of those copies becomes eligible.
+- Record your choice separately in a Markdown report. Choosing a layout leaves the manuscript unchanged. Keep recovery packages private because they contain both projects and the original log.
+
+## Validation
+
+All 159 automated test groups passed on the release candidate. Six synthetic IEEE projects compiled on Overleaf without errors. In both test sets, the fitted table stayed on one page and the spanning table moved to page two. The second set deliberately triggered a package warning and a vertical spacing notice. The fitted copy ranked first provisionally and the review counts remained visible.
+
 # Overleaf Transform 2.11.0
 
 December 28, 2026
