@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {encode,decode,makeProjectZip,readZip} from '../docs/zip.mjs';
+import {encode,decode,makeProjectZip,readZip,makeZip,makePackageZip,PACKAGE_LIMIT} from '../docs/zip.mjs';
 import {planResizes,reconstructLayout} from '../docs/resize.mjs';
-import {sealLayout,recoverComparison} from '../docs/recovery.mjs';
+import {sealLayout,recoverComparison,createRecoveryPackage,resumePackage} from '../docs/recovery.mjs';
 import {comparisonMarkdown} from '../docs/comparison.mjs';
 
 const tex=String.raw;
@@ -112,3 +112,88 @@ assert.match(decode(otherComment.slice(raw.size)),/^OT-Resume-2:/);
 await assert.rejects(run(new Blob([otherComment]),log,after,true),/Checksum mismatch/);
 assert.equal((await run(checked,log,after,true)).checksumVerified,true);
 pass('Compatibility never suppresses a saved checksum or accepts an unknown version');
+
+const bundle=await createRecoveryPackage(original,log,checked);
+const packed=new Uint8Array(await bundle.arrayBuffer());
+const unpacked=await readZip(packed,{preservePaths:true});
+const sourceBytes=new Uint8Array(await original.arrayBuffer());
+assert.deepEqual(unpacked,new Map([
+ ['recovery-v1/converted.zip',sourceBytes],
+ ['recovery-v1/layout.zip',bytes],
+ ['recovery-v1/original.log',encode(log)]
+]));
+assert.equal(bundle.type,'application/zip');
+assert.deepEqual(await resumePackage(renamed(bundle,'copy.zip'),after),recovered);
+pass('Recovery package preserves both downloads and only the initial log, even after renaming');
+const unicodeLog='Résumé Δ\r\n'+log.replaceAll('\n','\r\n')+'\r\n';
+const marked=await sealLayout(raw,original,unicodeLog);
+const international=await createRecoveryPackage(original,unicodeLog,marked);
+assert.equal(decode((await readZip(await international.arrayBuffer())).get('original.log')),unicodeLog);
+assert.deepEqual(await resumePackage(international,after),await run(marked,unicodeLog));
+pass('UTF-8 original log with CRLF survives a package round trip');
+await assert.rejects(resumePackage(bundle,after.replace(copy.exportId,wrong.exportId)),/Export ID mismatch/);
+await assert.rejects(resumePackage(bundle,after+'\nOT-Layout-Copy: '+copy.exportId),/repeated/);
+await assert.rejects(resumePackage(bundle,log),/ID/);
+pass('Package recovery requires a single matching adjusted export ID');
+await assert.rejects(createRecoveryPackage(original,log,raw),/No recovery checksum/);
+const noSeal=makePackageZip(sourceBytes,new Uint8Array(await raw.arrayBuffer()),encode(log));
+await assert.rejects(resumePackage(noSeal,after,true),/No recovery checksum/);
+pass('Package creation and reading always require a checksum');
+await assert.rejects(createRecoveryPackage(original,log+' edited',checked),/Checksum mismatch/);
+for(const changed of [makePackageZip(repacked,bytes,encode(log)),makePackageZip(sourceBytes,otherComment,encode(log)),makePackageZip(sourceBytes,bytes,encode(log+' edited'))]){
+ await assert.rejects(resumePackage(changed,after),/Checksum mismatch/);
+}
+pass('A valid outer CRC does not excuse a changed project or log');
+const damaged=packed.slice();
+damaged[80]^=1;
+await assert.rejects(resumePackage(new Blob([damaged]),after),/integrity/);
+await assert.rejects(resumePackage(bundle.slice(0,-1),after));
+await assert.rejects(resumePackage(checked,after),/recovery package/);
+await assert.rejects(resumePackage(makeZip(new Map(unpacked).set('__MACOSX/ignored.txt','extra')),after),/recovery package/);
+await assert.rejects(resumePackage(makeZip(new Map([...unpacked].map(([k,v])=>[k.replace('v1','v2'),v]))),after),/recovery package/);
+pass('Reject damage, truncation, project ZIPs, hidden extras and unknown package versions');
+await assert.rejects(resumePackage({size:PACKAGE_LIMIT+1},after),/limits/);
+await assert.rejects(createRecoveryPackage(original,'é'.repeat(2*1024*1024+1),checked),/UTF-8/);
+await assert.rejects(createRecoveryPackage(original,log+'\0',checked),/plain-text/);
+await assert.rejects(resumePackage(bundle,'\0'),/plain-text/);
+await assert.rejects(resumePackage(makePackageZip(sourceBytes,bytes,Uint8Array.of(255)),after),/UTF-8/);
+assert.throws(()=>makePackageZip(sourceBytes,bytes,new Uint8Array(4*1024*1024+1)),/recovery package/);
+pass('Enforce package, binary log, UTF-8 and encoded size limits before comparison');
+
+// Package roles are determined by their paths, independently of entry order.
+const reordered=makeZip(new Map([...unpacked].reverse()));
+assert.deepEqual(await resumePackage(reordered,after),recovered);
+await assert.rejects(resumePackage(makePackageZip(bytes,sourceBytes,encode(log)),after),/No recovery checksum/);
+pass('Bind the two project roles to their names and reject swapped project contents');
+
+// The outer recovery container must have no comment or extensions.
+const commented=packed.slice();
+commented[commented.length-2]=1;
+await assert.rejects(resumePackage(new Blob([commented,'x']),after),/recovery package/);
+const offsetOfDirectory=data=>new DataView(data.buffer,data.byteOffset,data.length).getUint32(data.length-6,true);
+for(const [field,value] of [[8,0x808],[10,8],[30,2],[32,1]]){
+ const edited=packed.slice();
+ new DataView(edited.buffer).setUint16(offsetOfDirectory(edited)+field,value,true);
+ await assert.rejects(resumePackage(new Blob([edited]),after),/recovery package/);
+}
+pass('Reject unsupported package metadata, comments, compression and streaming flags');
+
+// Force a declared expansion above the project entry limit without allocating that much.
+const largeEntry=sourceBytes.slice();
+new DataView(largeEntry.buffer).setUint32(offsetOfDirectory(largeEntry)+24,80*1024*1024+1,true);
+const largeSource=new Blob([largeEntry]);
+const largeLayout=await sealLayout(raw,largeSource,log);
+const overBudget=await createRecoveryPackage(largeSource,log,largeLayout);
+await assert.rejects(resumePackage(overBudget,after),/safe size limits/);
+pass('Enforce normal project entry limits inside a checksummed recovery package');
+
+const badAsset=await zip(new Map(copy.files).set('plot.pdf',Uint8Array.of(1,2,4)));
+const resealed=await sealLayout(badAsset,original,log);
+await assert.rejects(resumePackage(await createRecoveryPackage(original,log,resealed),after),/differ/);
+pass('Reconstruct the expected edited project even when a changed asset has a valid checksum');
+
+const exactLog=log+' '.repeat(4*1024*1024-encode(log).length);
+const atLimit=await createRecoveryPackage(original,exactLog,checked);
+assert.equal((await readZip(await atLimit.arrayBuffer())).get('original.log').length,4*1024*1024);
+await assert.rejects(createRecoveryPackage(original,exactLog+' ',checked),/4 MiB/);
+pass('Preserve original log text at the exact 4 MiB boundary and reject one byte more');

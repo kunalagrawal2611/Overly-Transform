@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.9.0">
-  <script type="module" src="app.mjs?v=2.9.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.10.0">
+  <script type="module" src="app.mjs?v=2.10.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -25,22 +25,31 @@
 
     <details id="resumePanel">
       <summary>Resume a layout comparison</summary>
-      <p>Choose the two ZIPs you downloaded from this app and their full compiler logs. Use the original downloads, even if you renamed them. Files stay on this device.</p>
+      <div class="resume-mode" role="radiogroup" aria-label="Comparison files">
+        <label><input id="resumeByPackage" type="radio" name="resumeMode" checked autocomplete="off">Recovery package</label>
+        <label><input id="resumeSeparate" type="radio" name="resumeMode" autocomplete="off">Separate files</label>
+      </div>
+      <p id="resumeIntro">Choose the recovery ZIP and the full log from compiling its adjusted project. Files stay on this device.</p>
       <div class="resume-pairs">
-        <fieldset><legend>Original conversion</legend>
+        <fieldset id="resumeBundleFields"><legend>Saved comparison</legend>
+          <label>Recovery package (.zip)<input type="file" accept=".zip" id="resumeBundle"></label>
+          <p>Choose “Save recovery package” after downloading an adjusted ZIP. Leave the package zipped.</p>
+        </fieldset>
+        <fieldset id="resumeOriginalFields" class="hidden"><legend>Original conversion</legend>
           <label>Converted ZIP<input type="file" accept=".zip" id="resumeOriginal"></label>
           <label>Original log used for layout edits<input type="file" accept=".log,.txt" id="resumeBefore"></label>
         </fieldset>
         <fieldset><legend>Adjusted copy</legend>
-          <label>Layout ZIP<input type="file" accept=".zip" id="resumeLayout"></label>
+          <label id="resumeLayoutField" class="hidden">Layout ZIP<input type="file" accept=".zip" id="resumeLayout"></label>
           <label>Log after recompiling<input type="file" accept=".log,.txt" id="resumeAfter"></label>
+          <p id="resumeLogNote">Use the full compiler output from the matching layout ZIP.</p>
         </fieldset>
       </div>
-      <label class="resume-legacy"><input type="checkbox" id="resumeLegacy" autocomplete="off">Allow a v2.8.0 layout ZIP without a checksum. Only the reconstructed contents and export ID can be checked.</label>
+      <label id="resumeLegacyField" class="resume-legacy hidden"><input type="checkbox" id="resumeLegacy" autocomplete="off">Allow a v2.8.0 layout ZIP without a checksum. Only the reconstructed contents and export ID can be checked.</label>
       <div class="resume-actions">
         <button type="button" id="resumeRun" class="button primary" disabled>Verify and compare</button>
         <button type="button" id="resumeClear" class="button textbtn">Clear files</button>
-        <span>Up to 180 MiB per ZIP and 4 MiB per log</span>
+        <span id="resumeLimits">Adjusted log up to 4 MiB</span>
       </div>
       <p id="resumeStatus" role="status"></p>
       <div id="resumeResults" class="hidden">
@@ -50,6 +59,12 @@
         <p id="resumeCaution" class="layout-note"></p>
         <button class="button small secondary" type="button" id="resumeSave">Save comparison report</button>
         <p class="layout-note">The report uses file numbers. It omits paths, source text and log messages.</p>
+        <div id="resumePackArea" class="package-save hidden">
+          <strong>Keep these files together</strong>
+          <p>This unencrypted ZIP contains both projects and the original log, which may include local paths. Keep the adjusted log separately.</p>
+          <button class="button small secondary" type="button" id="resumePack">Save recovery package</button>
+          <p id="resumePackStatus" role="status"></p>
+        </div>
       </div>
     </details>
 
@@ -203,7 +218,13 @@
                 <p id="sizeStatus" role="status"></p>
                 <section id="comparePanel" class="hidden" aria-labelledby="compareTitle">
                   <h5 id="compareTitle">Compare the recompiled copy</h5>
-                  <p id="compareHint">Compile <strong id="copyName"></strong> and load its full log here. This quick check expects the latest download ID and cannot detect later edits. To resume later, keep both ZIPs and both logs. Use “Resume a layout comparison” at the top of the page.</p>
+                  <p id="compareHint">Compile <strong id="copyName"></strong> and load its full log here. This quick check expects the latest download ID and cannot detect later edits. Keep both ZIPs and both logs if you use separate files.</p>
+                  <div id="packageArea" class="package-save hidden">
+                    <strong>Resume later with two files</strong>
+                    <p>Keep this unencrypted ZIP private. It contains both projects and the original log, including any local paths. Compile the adjusted project separately and keep its full log.</p>
+                    <button class="button small secondary" type="button" id="savePackage">Save recovery package</button>
+                    <p id="packageStatus" role="status"></p>
+                  </div>
                   <div class="log-actions">
                     <label class="button secondary small log-picker">Choose adjusted log<input type="file" id="afterInput" accept=".log,.txt" aria-label="Choose adjusted log" aria-describedby="compareHint"></label>
                     <span id="afterName">Up to 4 MiB</span>
@@ -221,8 +242,7 @@
                     <button type="button" id="compareMore" class="button textbtn hidden">Show more warnings</button>
                     <p id="compareCaution" class="layout-note"></p>
                     <button class="button small secondary" type="button" id="compareSave">Save comparison report</button>
-                    <p class="layout-note">The report uses file numbers. It omits paths, source text and log messages.</p>
-                  </div>
+                              </div>
                 </section>
               </div>
             </section>
@@ -277,6 +297,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.9.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.10.0</span></footer>
 </body>
 </html>

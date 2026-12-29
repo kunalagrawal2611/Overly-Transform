@@ -4,19 +4,32 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.9.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.9.0/Overleaf_Transform_v2.9.0_Offline.zip)
+**Version 2.10.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.10.0/Overleaf_Transform_v2.10.0_Offline.zip)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
 
-## Resume a layout comparison after closing the tab
+## Save a layout comparison for later
 
-1. Keep the converted ZIP, the exact original log used to select edits, the downloaded layout ZIP and its full compiler log. If you pasted the original log, save the same text as a UTF-8 file. A new compilation may change the log.
-2. Reopen the app in a recent browser and expand **Resume a layout comparison**. Select each ZIP and its log. Use the original downloads. Renaming a file is fine. Repeating a conversion can change ZIP timestamps even if all the source files match. Repacking the ZIP or downloading it from an editor can also change the archive bytes.
-3. Choose **Verify and compare**. Check the page count, warning groups and PDF. You can save a summary and then **Clear files**. Recovery does not restore the editing workspace or repeat the original preservation checks.
+You can now resume with two files. The recovery package keeps both projects and the original compiler log together. You only need to add the log from compiling the adjusted copy.
 
-A ZIP comment on new layout downloads holds a version and a combined SHA-256 checksum over both archives and the original log text. The calculation normalizes log line endings and trims trailing whitespace. It excludes the comment itself. No log text goes into the ZIP. The browser reconstructs the selected edits, checks every project file and matches the adjusted log to the ID in the layout source. The app keeps no persistent history. Use the offline HTML or HTTPS for Web Crypto support.
+1. Download an adjusted layout ZIP. Choose **Save recovery package** in the comparison panel before closing the tab. Both filenames share the first eight characters of the export ID.
+2. Compile the adjusted project ZIP. Keep the full compiler log from that exact download. Keep the recovery package on your device, outside the compiler.
+3. Reopen the app and expand **Resume a layout comparison**. Choose **Recovery package**, select the unopened recovery ZIP and the adjusted log, then choose **Verify and compare**.
+4. Review the page count, warning groups and PDF. You can save a summary and then **Clear files**. Clearing the form leaves your downloaded files on disk. Recovery is read-only and does not repeat the original preservation checks.
 
-For an unmodified v2.8.0 layout ZIP, explicitly enable compatibility. This checks the reconstructed project and the log ID. Older ZIPs have no saved checksum, so a consistent change to both copies may go unnoticed. A present checksum must always match. These checks help catch mistakes and cannot authenticate files or prove precisely what an external compiler read. Always inspect the resulting PDF.
+The unencrypted package contains both exact project ZIPs and the original log text encoded as UTF-8. It may include confidential manuscript content, author details and local paths. Keep it private. Each project ZIP can be up to 180 MiB and each log up to 4 MiB. Large files can require substantial browser memory. The app keeps no persistent history.
+
+### Separate files and older downloads
+
+Choose **Separate files** to select both project ZIPs and their full logs. Use the original downloads and the log used to select the edits. A rename is fine. Recompiling, repacking or repeating a conversion can change the log or archive bytes. If you pasted the log, save the same text in UTF-8. After a successful check of a v2.9.0 comparison, choose **Save recovery package** to simplify future comparisons.
+
+For an unmodified v2.8.0 layout ZIP, enable compatibility explicitly. The app can verify the reconstructed project and export ID, but cannot check an absent checksum. These downloads remain separate. A present checksum must always match.
+
+### What gets checked
+
+A comment in the adjusted project ZIP holds a version and a combined SHA-256 checksum over both project archives and the original log text. The calculation normalizes log line endings, trims trailing whitespace and excludes the comment itself. The app checks the package structure and each entry’s CRC, reconstructs the selected edits, checks every project file and matches the adjusted log to the ID in the layout source. Use the offline HTML or HTTPS for Web Crypto support.
+
+These checks detect accidental changes. They cannot authenticate a file or prove what an external compiler read. Inspect the resulting PDF.
 
 ## Compare a recompiled layout copy
 
