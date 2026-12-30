@@ -1,11 +1,11 @@
 {
   "name": "overleaf-transform",
-  "version": "2.13.0",
+  "version": "2.14.0",
   "private": true,
   "description": "Browser-local LaTeX venue template converter",
   "type": "module",
   "scripts": {
-    "test": "node tests/test-engine.mjs && node tests/test-reliability.mjs && node tests/test-archives.mjs && node tests/test-readiness.mjs && node tests/test-repairs.mjs && node tests/test-layout.mjs && node tests/test-resize.mjs && node tests/test-equations.mjs && node tests/test-comparison.mjs && node tests/test-recovery.mjs && node tests/test-alternatives.mjs && node tests/test-pdfmap.mjs"
+    "test": "node tests/test-engine.mjs && node tests/test-reliability.mjs && node tests/test-archives.mjs && node tests/test-readiness.mjs && node tests/test-repairs.mjs && node tests/test-layout.mjs && node tests/test-resize.mjs && node tests/test-equations.mjs && node tests/test-comparison.mjs && node tests/test-recovery.mjs && node tests/test-alternatives.mjs && node tests/test-pdfmap.mjs && node tests/test-pdfdiff.mjs && node tests/test-regions.mjs && node tests/test-pdfobjects.mjs"
   },
   "engines": {
     "node": ">=22"

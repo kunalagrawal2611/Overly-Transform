@@ -4,11 +4,29 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.13.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
+**Version 2.14.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
 
-## Review PDFs side by side in v2.13.0
+## Find differences in compiled PDFs
+
+Select **Try IEEE example** to run the difference scan on two synthetic papers. To review your own work, select **Compare PDFs**, open the original and adjusted files, then click **Find differences**. The page selector lists each result. **Show differences** controls the purple overlay independently of the compiler warning outlines.
+
+Use the region arrows to jump between changed areas across the document. When a distinctive passage appears on a different page, **Compare text** opens both pages and outlines matching text in teal. Scroll each pane independently, then select **Back to pages** to return to the original comparison.
+
+Open **Inspect labels** to find a numbered figure, table or equation. Blue outlines show the detected labels. A missing label or newly blank area can indicate a lost object. Confirm each finding visually, especially after reflow. The check depends on selectable text and can miss objects in scans or without recognizable labels.
+
+For common two-column layouts, the viewer uses repeated lines on both sides of the page to estimate where the columns divide. It joins wrapped caption fragments and limits blank-area checks to the likely column. References in prose, multi-line equations and unusual layouts can still confuse the check. A moved label, a matched number or an empty warning list does not establish that the contents survived.
+
+Choose **Download report** after the scan to save a Markdown summary of page changes, possible moves and label findings. It includes object numbers and page locations. Filenames, excerpts, formulas and images stay out of the report.
+
+For pixel counts, pages are paired by number. The engine compares equal-size pages rendered at up to 108 dpi with a two-million-pixel cap per page. A pixel counts once when any RGB channel changes by at least 32 levels. The percentages refer to the entire raster, including margins. The viewer shades matching positions on both sides in 8 × 8 pixel tiles. A purple area on blank paper can mean the other copy has visible content at that location.
+
+A moved paragraph or a font substitution can produce changes. Small or low-contrast edits may fall below the threshold. Extra pages, page size differences and render failures receive separate labels. A text match can suggest a move but cannot establish that an entire figure, table or paragraph survived. Image-only content requires manual review. It has no effect on recommendations, decisions or exported projects.
+
+Run `npm test` for the core checks. The files `docs/pdfdiff.mjs`, `docs/regions.mjs`, `docs/pdfobjects.mjs` and `docs/diffview.mjs` implement comparison, region grouping, text matching, label review, reporting and display. The offline builder bundles all four.
+
+## Review PDFs side by side
 
 Select **Try IEEE example**. Page 2 shows the extra page caused by the spanning table. Switch to **Show fitted table** to see the one-page alternative. The numbered outlines come from the matching Overleaf SyncTeX maps. They estimate a typeset area for each overflow.
 
