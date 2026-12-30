@@ -1,10 +1,14 @@
-import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.12.0';
-import {projectInfo} from './engine.mjs?v=2.12.0';
-import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.12.0';
-import {reconstructLayout} from './resize.mjs?v=2.12.0';
-import {compareLayoutEvidence,pageSettings} from './comparison.mjs?v=2.12.0';
+import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.13.0';
+import {projectInfo} from './engine.mjs?v=2.13.0';
+import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.13.0';
+import {reconstructLayout} from './resize.mjs?v=2.13.0';
+import {compareLayoutEvidence,pageSettings} from './comparison.mjs?v=2.13.0';
 
-// ZIP32 archive comment. Only a version and combined digest leave the tab.
+// Local source names used only to resolve optional SyncTeX mappings.
+// Do not serialize these names or retain any of the actual ZIP contents.
+const sourceIndexes=new WeakMap();
+export function sourceIndex(item){return sourceIndexes.get(item.identity);}
+ // ZIP32 archive comment. Only a version and combined digest leave the tab.
 // This detects accidental changes. Anyone with the files can recompute it.
 const prefix='OT-Resume-1:';
 const length=prefix.length+64;
@@ -122,5 +126,7 @@ async function compareDownloads(source,adjusted,before,after,allowLegacy){
  if(!checksumVerified)return {result:recovered,identity:null};
  const kinds=plan.changes.filter(c=>ids.includes(c.id)).map(c=>c.kind);
  const baseline=await baselineKey(source,before);
- return {result:recovered,identity:{baseline,exportId,kinds,evidence}};
+ const identity={baseline,exportId,kinds,evidence};
+ sourceIndexes.set(identity,{main:report.main,files:report.files});
+ return {result:recovered,identity};
 }

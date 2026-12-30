@@ -1,3 +1,15 @@
+# Overleaf Transform 2.13.0
+
+December 29, 2026
+
+- Compare two local PDFs and navigate them together. An absent page leaves a labeled empty pane.
+- Inspect the built-in IEEE example or load a verified layout and attach the corresponding PDF and optional SyncTeX file for each side.
+- Record a visual review in the comparison report after confirming both PDFs. Manual decisions remain available separately.
+- Compare pages by number. Content that moves between pages still needs human review. Source areas are estimates and may be unavailable for ambiguous, rotated or cropped content.
+- The IEEE demo now uses matching SyncTeX coordinates from clean Overleaf builds. Selecting a marker centers the chosen pane, and map status appears before the filename on narrow screens.
+- All six synthetic projects recompiled on Overleaf. The vertical spacing notices lack source lines and stay available for manual review.
+- To locate warnings, download output.synctex.gz from **View logs → Other logs and files** on Overleaf. Keep each PDF with its matching map. This optional step runs locally in your browser.
+
 # Overleaf Transform 2.12.0
 
 December 29, 2026

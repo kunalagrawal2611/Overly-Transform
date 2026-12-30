@@ -4,11 +4,19 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Public release 2.12.0** · [Download the offline ZIP](https://github.com/kunalagrawal2611/Overly-Transform/releases/download/v2.12.0/Overleaf_Transform_v2.12.0_Offline.zip)
+**Version 2.13.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
 
-## Compare compiled layouts in v2.12.0
+## Review PDFs side by side in v2.13.0
+
+Select **Try IEEE example**. Page 2 shows the extra page caused by the spanning table. Switch to **Show fitted table** to see the one-page alternative. The numbered outlines come from the matching Overleaf SyncTeX maps. They estimate a typeset area for each overflow.
+
+**Compare PDFs** opens two local documents with a shared page number, zoom and optional linked scrolling. For a recorded decision, add a verified layout under **Compare compiled layouts**, select **Review PDFs** and open both PDFs. Check the files against their builds before confirming your choice. Page counts catch some mismatches but cannot prove that a PDF belongs to a particular export.
+
+For verified layouts, **Add map** accepts an optional SyncTeX v1 file from each build. In Overleaf use **View logs → Other logs and files → output.synctex.gz**. Keep each file with the PDF from the same compile. Matching source lines can show approximate areas for overflows and spacing warnings. Review any unmarked warnings manually. The viewer limits each PDF to 32 MiB and 500 pages. Each map is limited to 8 MiB on input and 16 MiB expanded. See [third-party notices](THIRD_PARTY_NOTICES.md) for the bundled renderer.
+
+## Compare compiled layouts
 
 1. Open the web app or the standalone HTML. Compile two or three adjusted copies from one original conversion. Keep each matching log. With a saved package, open **Resume a layout comparison**, load the recovery ZIP and its adjusted log, then choose **Verify and compare**.
 2. Select **Add to comparison** after each verified build. The same action is available directly after checking a new layout export. Reuse exactly the same original ZIP and original log. Older copies without recovery checksums can still be reviewed individually.
@@ -21,7 +29,7 @@ The app ranks copies by pages over the limit, new notices, worsened groups, rema
 
 **Ranking is paused** when a copy within the limit still has unmatched warnings. A copy over the limit with unmatched warnings stays visible without a rank. Raising or removing the limit, or changing counted pages, immediately rechecks which copies need review.
 
-The comparison holds only summaries, page inputs and local identifiers in the tab. Clearing input files preserves those snapshots. Use **Clear comparison** to discard them. Reports omit names of files, export IDs, manuscript text and raw log lines. ZIP checksums detect accidental mismatches. They cannot establish what was compiled remotely or assess readability.
+The comparison keeps summaries, page inputs, local identifiers and source filenames for matching SyncTeX records in the current tab. Closing the viewer clears the loaded PDFs and their maps. Clearing input files preserves those snapshots. Use **Clear comparison** to discard them. Reports omit names of files, export IDs, manuscript text and raw log lines. ZIP checksums detect accidental mismatches. They cannot establish what was compiled remotely or assess readability.
 
 ## Check the venue page limit
 
@@ -237,7 +245,7 @@ Springer Nature December 2024 (sn-jnl v3.1 example package, Math and Physical Sc
 
 ### Table layout review
 
-Supported full-width resizebox tables with simple columns are reflowed into content-aware wrapping columns. Long descriptive cells receive flexible space, citation-bearing headings retain minimum widths, and numeric cells retain compact alignment. Row spacing is applied locally without altering table-cell text or numerical values. Whole-table group headings are preserved; partial spans, multirow, nested or unusual-width tables are retained for manual review. Disable table reflow to keep the original tabular structure. Optionally hide colored hyperlink borders while keeping citations and URLs clickable. The browser cannot measure the rendered PDF, so check tables in the compiled target template.
+Supported full-width resizebox tables with simple columns are reflowed into content-aware wrapping columns. Long descriptive cells receive flexible space, citation-bearing headings retain minimum widths, and numeric cells retain compact alignment. Row spacing is applied locally without altering table-cell text or numerical values. Whole-table group headings are preserved; partial spans, multirow, nested or unusual-width tables are retained for manual review. Disable table reflow to keep the original tabular structure. Optionally hide colored hyperlink borders while keeping citations and URLs clickable. Check the rendered tables in the compiled target PDF before submitting.
 
 ### AI-use disclosure review
 
@@ -280,6 +288,9 @@ node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.z
 - `docs/index.html` — conversion workspace.
 - `docs/styles.css` — responsive interface.
 - `docs/app.mjs` — archive input, settings, display and downloads.
+- `docs/pdfview.mjs` and `docs/pdfengine.mjs` handle side-by-side PDF review and rendering.
+- `docs/pdfmap.mjs` matches SyncTeX lines to estimated regions. The IEEE example in `docs/pdfsample.mjs` includes synthetic PDFs and derived coordinates.
+- `docs/vendor/` contains PDF.js and its license.
 - `docs/engine.mjs` — template adapters, LaTeX transformations and integrity checks.
 - `docs/exportid.mjs` — generate the per-download ID and check the compiler log for a unique match.
 - `docs/comparison.mjs` — match warnings across a layout export and format the comparison report.

@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.12.0">
-  <script type="module" src="app.mjs?v=2.12.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.13.0">
+  <script type="module" src="app.mjs?v=2.13.0"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="nav">
       <a href="#" class="brand" aria-label="Overleaf Transform home"><span class="mark"><span></span><span></span></span><span>Overleaf<span class="brand-accent">Transform</span><small>LATEX VENUE CONVERTER</small></span></a>
-      <nav aria-label="Main navigation"><a href="#converter">Converter</a><a href="#support">Supported templates</a><a href="#privacy">Privacy</a></nav>
+      <nav aria-label="Main navigation"><a href="#pdfReview" id="pdfNav">Compare PDFs</a><a href="#converter">Converter</a><a href="#support">Supported templates</a><a href="#privacy">Privacy</a></nav>
       <button class="button ghost small" id="demoTop">Try sample</button>
     </div>
   </header>
@@ -22,6 +22,39 @@
       <div><p class="eyebrow">RESEARCH PAPER MIGRATION</p><h1>Change the venue.<br>Keep the research.</h1><p class="lead">Move your LaTeX manuscript into a new conference or journal template, without rewriting the paper.</p></div>
       <div class="privacy-note"><span class="lock-icon" aria-hidden="true">▣</span><div><strong>Your manuscript stays with you</strong><p>Files are processed on this device. No account, API key, or server upload.</p></div></div>
     </section>
+
+    <section class="pdfEntry" id="pdfReview" aria-labelledby="pdfTitle">
+      <div><h2 id="pdfTitle">Visual PDF review</h2><p>Check page breaks and compare two compiled copies side by side.</p></div>
+      <div><button type="button" class="button small textbtn" id="pdfExample">Try IEEE example</button>
+      <button type="button" class="button small primary" id="pdfOpen">Compare PDFs</button></div>
+    </section>
+    <dialog id="proof" aria-labelledby="proofTitle">
+      <div class="proofShell">
+        <header class="pfHead"><div><strong id="proofTitle">Visual PDF review</strong><span id="pfMode"></span></div>
+          <button type="button" id="pfClose" aria-label="Close PDF review">Close ×</button></header>
+        <div class="pfBar">
+          <div class="pfGroup"><button id="pfPrev" aria-label="Previous page">‹</button>
+          <label>Page <input type="number" min="1" value="1" id="pfNumber"></label><span id="pfTotal"></span>
+          <button id="pfNext" aria-label="Next page">›</button></div>
+          <div class="pfGroup"><button id="pfMinus" aria-label="Zoom out">−</button><button id="pfScale" title="Fit both pages to the pane width">Fit width</button><button id="pfPlus" aria-label="Zoom in">+</button></div>
+          <label><input id="pfLink" type="checkbox" checked> Link scrolling</label>
+          <label><input id="pfMark" type="checkbox" checked> Highlights</label>
+          <button id="pfClear">Clear PDFs</button>
+        </div>
+        <div class="pfColumns" id="pfColumns"></div>
+        <div class="pfFoot">
+          <p role="status" aria-live="polite" id="pfStatus"></p>
+          <div id="pfIssueBar" hidden><label>Inspect <select id="pfIssue" aria-label="Warning to inspect"></select></label>
+            <button id="pfJump">Go to warning</button><span id="pfLocation"></span></div>
+          <div id="pfDecision" hidden>
+           <label><input type="checkbox" id="pfVerify"> I checked both PDFs and their export versions</label>
+           <button id="pfOriginal" disabled>Choose original</button>
+           <button id="pfAdjusted" disabled>Choose adjusted</button>
+          </div>
+          <p id="pfHint"></p>
+        </div>
+      </div>
+    </dialog>
 
     <details id="resumePanel">
       <summary>Resume a layout comparison</summary>
@@ -350,6 +383,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.12.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.13.0</span></footer>
 </body>
 </html>

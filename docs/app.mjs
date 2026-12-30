@@ -1,13 +1,15 @@
-import {emptyOptions,addOption,removeOption,rankOptions,criteria,reviewLabel,optionsMarkdown} from './alternatives.mjs?v=2.12.0';
-import {sealLayout,openDownloads,createRecoveryPackage,openPackage} from './recovery.mjs?v=2.12.0';
-import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.12.0';
-import {planResizes} from './resize.mjs?v=2.12.0';
-import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.12.0';
-import {planTemplateRepairs} from './repairs.mjs?v=2.12.0';
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.12.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.12.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.12.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.12.0';
+import {installReview} from './pdfview.mjs?v=2.13.0';
+import {sourceIndex} from './recovery.mjs?v=2.13.0';
+import {emptyOptions,addOption,removeOption,rankOptions,criteria,reviewLabel,optionsMarkdown} from './alternatives.mjs?v=2.13.0';
+import {sealLayout,openDownloads,createRecoveryPackage,openPackage} from './recovery.mjs?v=2.13.0';
+import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.13.0';
+import {planResizes} from './resize.mjs?v=2.13.0';
+import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.13.0';
+import {planTemplateRepairs} from './repairs.mjs?v=2.13.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.13.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.13.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.13.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.13.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -881,7 +883,7 @@ function renderRepairs(result,plan){
 $('repairNotes').addEventListener('click',()=>{
  const ids=selectedRepairs();
  if(!activePlan||!ids.length)return;
- const lines=['# Proposed preamble changes','','Overleaf Transform v2.12.0 · '+activePlan.profile,'',
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.13.0 · '+activePlan.profile,'',
   'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
  for(const c of activePlan.changes)if(ids.includes(c.id)){
   lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',
@@ -988,6 +990,13 @@ $('downloadReadiness').addEventListener('click',()=>{
 // Keep summaries separate from the editable comparison and recovery inputs.
 // Replacing the board also invalidates any unfinished verification.
 let board=emptyOptions();
+const pdfReview=installReview((id,choice)=>{
+ const row=board.rows.find(r=>r.id===id);
+ if(!row)return false;
+ board={...board,choice:choice==='left'?'Original':row.name,inspected:row.name};
+ updateRanks();
+ return true;
+});
 const optionFields=[
  ['Rank','rank'],['PDF pages','pages'],['Counted pages','manual'],['Venue limit','fit'],
  ['Overflows','overflow'],['New notices','added'],['Larger overflows','worse'],
@@ -1009,7 +1018,7 @@ function updateRanks(){
  text('optionsReview',result.note||'');
  show('optionsReview',!!result.note);
  $('optionsTable').classList.toggle('provisional',!!result.provisional);
- text('optionsChoice',board.choice?'Your choice · '+board.choice:'No copy chosen');
+ text('optionsChoice',board.choice?'Your choice · '+board.choice+(board.inspected?' · PDFs reviewed with '+board.inspected:''):'No copy chosen');
  const table=$('optionsTable');
  result.rows.forEach((row,i)=>{
   for(const line of table.rows)line.cells[i+1].classList.toggle('preferred',row.name===result.winner);
@@ -1026,7 +1035,8 @@ function updateRanks(){
  });
 }
 function renderOptions(next){
- board=next;
+ board={...next,inspected:null};
+ pdfReview.sync(board.rows);
  const n=board.rows.length;
  text('optionCount',n?' · '+(n-1)+' of 3 added':'');
  show('optionsClear',!!n);
@@ -1057,6 +1067,7 @@ function renderOptions(next){
   if(row.id){
    const code=document.createElement('small');
    code.textContent='ZIP · '+row.id.slice(0,8);
+   cell.append(optionButton('Review PDFs',row.name,()=>pdfReview.review(row.id)));
    cell.append(code,optionButton('Remove',row.name,()=>renderOptions(removeOption(board,row.name))));
   }
  }
@@ -1074,13 +1085,13 @@ function renderOptions(next){
     input.value=row.manual;
     input.placeholder=row.pages+' total';
     input.addEventListener('input',()=>{
-     board={...board,choice:null,rows:board.rows.map((r,k)=>k===i?{...r,manual:input.value}:r)};
+     board={...board,inspected:null,choice:null,rows:board.rows.map((r,k)=>k===i?{...r,manual:input.value}:r)};
      updateRanks();
     });
     cell.append(input);
    }else if(field==='choice'){
     cell.append(optionButton('Choose',row.name,()=>{
-     board={...board,choice:board.choice===row.name?null:row.name};
+     board={...board,inspected:null,choice:board.choice===row.name?null:row.name};
      updateRanks();
     }));
    }
@@ -1090,7 +1101,7 @@ function renderOptions(next){
 }
 text('optionsCriteria',criteria);
 $('optionsLimit').addEventListener('input',()=>{
- board={...board,choice:null,limit:$('optionsLimit').value.trim()};
+ board={...board,inspected:null,choice:null,limit:$('optionsLimit').value.trim()};
  updateRanks();
 });
 $('optionsLoad').addEventListener('click',()=>{
@@ -1103,7 +1114,7 @@ $('optionsReset').addEventListener('click',()=>{
  renderOptions({...board,choice:null,rows:board.rows.map(r=>({...r,manual:''}))});
 });
 $('optionsSave').addEventListener('click',()=>{
- if(board.rows.length)download(new Blob([optionsMarkdown(board)],{type:'text/markdown'}),'layout-options.md');
+ if(board.rows.length)download(new Blob([optionsMarkdown(board)+(board.choice&&board.inspected?'\nAuthor confirmed visual review of Original and '+board.inspected+'. PDF identity was not verified.\n':'')],{type:'text/markdown'}),'layout-options.md');
 });
 function clearOptions(){renderOptions(emptyOptions());}
 $('optionsClear').addEventListener('click',clearOptions);
@@ -1120,7 +1131,9 @@ for(const prefix of ['resume','compare']){
    const opened=view.opened||await openDownloads(input.original,input.before,input.layout,view.adjusted);
    if(view!==current())return;
    if(board!==snapshot)throw Error('The comparison changed. Add this layout again.');
-   renderOptions(addOption(board,opened,pageInputs(prefix)));
+   const next=addOption(board,opened,pageInputs(prefix));
+   pdfReview.register(next.rows.at(-1),opened.result,sourceIndex(opened));
+   renderOptions(next);
    text(prefix+'AddStatus','');
    $('optionsPanel').open=true;
    $('optionsPanel').scrollIntoView({block:'start'});

@@ -1,4 +1,4 @@
-import {layoutCollector} from './layout.mjs?v=2.12.0';
+import {layoutCollector} from './layout.mjs?v=2.13.0';
 // Shared by the browser and Node. Treat project contents and logs as data.
 export const LOG_LIMIT=4*1024*1024;
 const guidance={
