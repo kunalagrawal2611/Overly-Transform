@@ -1,3 +1,15 @@
+# Overleaf Transform 2.14.0
+
+December 30, 2026
+
+- Choose **Compare PDFs** and **Find differences** to highlight changed areas and jump between them. The page list shows the percentage of changed pixels and identifies extra pages and page size differences.
+- Use **Compare text** to review a distinctive passage that may have moved to another page. Choose **Back to pages** to return to the pixel comparison.
+- Use **Inspect labels** to locate numbered figures, tables and equations. The viewer flags possible omissions, changed captions and newly blank areas near stationary labels. It can recognize some page moves and numbering changes.
+- Select **Download report** to save a Markdown summary. It includes page and object numbers and excludes manuscript excerpts, filenames, images, formulas and raw logs.
+- Try the built-in synthetic IEEE example without an account. Table I moves from page 1 to page 2 in the spanning layout.
+
+Comparison runs locally in the browser. The scanner pairs pages by number. Reflow can change large areas of a page. A matching label cannot verify the contents of a figure, table or equation. Check scans, unnumbered objects and complex layouts manually.
+
 # Overleaf Transform 2.13.0
 
 December 29, 2026

@@ -1,15 +1,15 @@
-import {installReview} from './pdfview.mjs?v=2.13.0';
-import {sourceIndex} from './recovery.mjs?v=2.13.0';
-import {emptyOptions,addOption,removeOption,rankOptions,criteria,reviewLabel,optionsMarkdown} from './alternatives.mjs?v=2.13.0';
-import {sealLayout,openDownloads,createRecoveryPackage,openPackage} from './recovery.mjs?v=2.13.0';
-import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.13.0';
-import {planResizes} from './resize.mjs?v=2.13.0';
-import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.13.0';
-import {planTemplateRepairs} from './repairs.mjs?v=2.13.0';
-import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.13.0';
-import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.13.0';
-import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.13.0';
-import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.13.0';
+import {installReview} from './pdfview.mjs?v=2.14.0';
+import {sourceIndex} from './recovery.mjs?v=2.14.0';
+import {emptyOptions,addOption,removeOption,rankOptions,criteria,reviewLabel,optionsMarkdown} from './alternatives.mjs?v=2.14.0';
+import {sealLayout,openDownloads,createRecoveryPackage,openPackage} from './recovery.mjs?v=2.14.0';
+import {checkPageLimit,compareLayoutLogs,comparisonSummary,comparisonRows,comparisonMetrics,comparisonMarkdown,comparisonCaution} from './comparison.mjs?v=2.14.0';
+import {planResizes} from './resize.mjs?v=2.14.0';
+import {analyzeLayout,layoutSummary,layoutMarkdown,points} from './layout.mjs?v=2.14.0';
+import {planTemplateRepairs} from './repairs.mjs?v=2.14.0';
+import {scanSubmission,assessReadiness,locationOf,readinessMarkdown} from './readiness.mjs?v=2.14.0';
+import {analyzeLog,describe,LOG_LIMIT,logSummary} from './diagnostics.mjs?v=2.14.0';
+import {MAX_TOTAL,readZip,makeZip,makeProjectZip,encode,decode} from './zip.mjs?v=2.14.0';
+import {projectInfo,convert,reportMarkdown,inspectAIStatement,validateAIStatement} from './engine.mjs?v=2.14.0';
 const $=id=>document.getElementById(id);
 let logRevision=0;
 const state={source:null,target:null,result:null,busy:false,ai:null,plan:null};
@@ -883,7 +883,7 @@ function renderRepairs(result,plan){
 $('repairNotes').addEventListener('click',()=>{
  const ids=selectedRepairs();
  if(!activePlan||!ids.length)return;
- const lines=['# Proposed preamble changes','','Overleaf Transform v2.13.0 · '+activePlan.profile,'',
+ const lines=['# Proposed preamble changes','','Overleaf Transform v2.14.0 · '+activePlan.profile,'',
   'These edits apply to a separate copy. Line numbers refer to the original main file.',''];
  for(const c of activePlan.changes)if(ids.includes(c.id)){
   lines.push('## '+c.title,'',c.before?'Replace line '+c.at+' containing <code>'+c.before+'</code>.':'Insert before line '+c.at+'.',
@@ -996,7 +996,7 @@ const pdfReview=installReview((id,choice)=>{
  board={...board,choice:choice==='left'?'Original':row.name,inspected:row.name};
  updateRanks();
  return true;
-});
+},download);
 const optionFields=[
  ['Rank','rank'],['PDF pages','pages'],['Counted pages','manual'],['Venue limit','fit'],
  ['Overflows','overflow'],['New notices','added'],['Larger overflows','worse'],

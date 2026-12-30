@@ -1,8 +1,8 @@
-import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.13.0';
-import {projectInfo} from './engine.mjs?v=2.13.0';
-import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.13.0';
-import {reconstructLayout} from './resize.mjs?v=2.13.0';
-import {compareLayoutEvidence,pageSettings} from './comparison.mjs?v=2.13.0';
+import {MAX_TOTAL,encode,readZip,PACKAGE_LIMIT,makePackageZip,readPackageZip} from './zip.mjs?v=2.14.0';
+import {projectInfo} from './engine.mjs?v=2.14.0';
+import {analyzeLog,LOG_LIMIT} from './diagnostics.mjs?v=2.14.0';
+import {reconstructLayout} from './resize.mjs?v=2.14.0';
+import {compareLayoutEvidence,pageSettings} from './comparison.mjs?v=2.14.0';
 
 // Local source names used only to resolve optional SyncTeX mappings.
 // Do not serialize these names or retain any of the actual ZIP contents.
