@@ -227,3 +227,80 @@ details[open]>.ready-heading strong::before{content:"−"}
 
 #optionsAdvice[data-status="provisional"],#optionsTable.provisional .preferred{color:#724706;background:var(--amber-bg)}
 #optionsReview{margin:-4px 0 14px;color:#724706;line-height:1.55}
+
+/* Private, browser-local PDF proofing workspace. */
+.pdfEntry,.pdfEntry>div:last-child,.pfHead,.pfHead>div,.pfBar,.pfGroup,.pfPaneTop,#pfIssueBar,#pfDecision{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pdfEntry{padding:16px clamp(14px,3vw,26px);justify-content:space-between;border:1px solid #bdd6ce;border-radius:var(--radius);background:#eff8f5;margin-bottom:18px}
+.pdfEntry h2{font-size:1.05rem;color:var(--green-dark);margin:0}
+.pdfEntry p{margin:3px 0 0;font-size:.9rem}
+#proof{padding:0;border:0;border-radius:16px;width:min(1510px,97vw);max-width:100vw;height:94dvh;max-height:100dvh;color:var(--ink);background:#fff;box-shadow:0 18px 80px #081d2760;overscroll-behavior:contain;font-size:14px}
+#proof::backdrop{background:#0b1c2ab5}
+body:has(#proof[open]){overflow:hidden}
+#proof [hidden]{display:none!important}
+.proofShell{display:flex;flex-direction:column;height:100%;min-height:480px}
+.pfHead{justify-content:space-between;padding:12px 18px;background:#103b34;color:white;flex-wrap:nowrap}
+.pfHead strong{font-size:17px}
+#pfMode{color:#c3e2d8;font-size:13px}
+#proof button,.pfFile{border:1px solid #ccd9d7;background:white;color:#174d42;font-weight:650;border-radius:7px;padding:6px 11px;line-height:1.35;cursor:pointer;white-space:nowrap}
+#proof button:hover,.pfFile:hover{border-color:#16836e;background:#ebf7f2}
+#proof button:disabled,#proof input:disabled{opacity:.45;cursor:default}
+#proof .pfHead button{background:transparent;border-color:#739c92;color:white}
+#proof .pfHead button:hover{background:#21584c}
+.pfBar{padding:9px 16px;background:#f6f9f9;border-bottom:1px solid var(--line);gap:10px 20px}
+#proof label{display:inline-flex;align-items:center;gap:6px;font-weight:550;font-size:13px}
+#proof input[type=checkbox]{width:16px;height:16px;accent-color:var(--green);margin:0}
+#proof input[type=number],#pfIssue{padding:5px;border-radius:5px;border:1px solid #a5bdb7;color:var(--ink);background:#fff}
+#pfNumber{width:64px}
+#pfClear{margin-left:auto}
+.pfGroup{gap:7px;flex-wrap:nowrap}
+#proof .pfGroup button:not(#pfScale){font-size:20px;line-height:20px;min-width:34px;padding:5px 9px}
+#pfScale{min-width:82px}
+.pfColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0;flex:1;gap:1px;background:#adbfbd}
+.pfPane{min-height:0;min-width:0;display:flex;flex-direction:column;background:white}
+.pfPaneTop{padding:11px 16px 0;gap:7px}
+.pfPaneTop b{color:var(--green-dark);font-size:15px}
+.pfPages{color:var(--muted);margin-right:auto;font-size:12px}
+.pfFile{position:relative;overflow:hidden}
+.pfFile:focus-within{outline:3px solid #2d927e}
+.pfFile input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#proof .pfDesc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 16px;margin:4px 0 9px;font-size:12px;color:#516366;line-height:1.5}
+#proof .pfDesc.pfBad{color:#932d29;font-weight:650}
+.pfView{position:relative;overflow:auto;min-height:100px;background:#dfe7e8;overscroll-behavior:contain;flex:1;scrollbar-gutter:stable;padding:12px;overflow-anchor:none}
+.pfEmpty{display:grid;height:100%;place-items:center;color:#405758;text-align:center;font-size:14px}
+.pfSheet{position:relative;margin:auto;background:white;box-shadow:0 2px 8px #192f3b22}
+.pfSheet canvas{display:block;width:100%;height:auto}
+#proof .pfBox{position:absolute;border-radius:3px;border:1.4px solid #be7408;background:#ffbc3226;padding:0;min-height:4px;outline-offset:2px}
+#proof .pfBox[data-kind=spacing]{background:#7e83ec22;border-color:#5758b9}
+#proof .pfBox.pfActive,#proof .pfBox:focus-visible{outline:2px solid #a95508;z-index:1}
+#proof .pfBox:hover{background:#ffbf4d50}
+#proof .pfBox span{position:absolute;top:50%;left:0;transform:translate(-100%,-50%);border-radius:4px;background:#945007;color:white;font-size:11px;line-height:18px;min-width:18px}
+#proof .pfBox[data-kind=spacing] span{background:#5758b9}
+.pfFoot{padding:11px 18px;border-top:1px solid var(--line);background:white}
+#proof .pfFoot p{margin:0;font-size:13px;color:#536766}
+#proof #pfStatus{font-weight:650;color:#1b423c}
+#pfIssueBar,#pfDecision{margin:9px 0;gap:9px}
+#pfIssueBar label{min-width:0;max-width:100%}
+#pfIssue{min-width:0;max-width:100%;text-overflow:ellipsis}
+#pfLocation{font-size:12px;color:#455c5c}
+#proof #pfAdjusted{color:white;background:#126653}
+#pfDecision label{margin-right:auto}
+#optionsTable button[aria-label^="Review PDFs"]{margin-top:6px}
+@media(max-width:760px){
+ #proof{width:100vw;height:100dvh;border-radius:0;font-size:12px}
+ .proofShell{min-height:590px}
+ .pfHead,.pfBar,.pfFoot{padding:8px 10px;gap:6px}
+ .pfHead>div,.pfGroup{gap:5px}
+ .pfHead strong{font-size:14px}
+ #proof button,#proof label,.pfFile{font-size:12px;padding:4px}
+ #proof .pfFoot p,#pfLocation{font-size:11px}
+ .pfPaneTop{padding:6px 6px 0;gap:5px;min-height:63px;align-content:start}
+ .pfPaneTop b{font-size:13px}
+ #proof .pfDesc{padding:0 6px;font-size:11px;margin-bottom:4px}
+ .pfPages{margin-right:4px}
+ #pfIssueBar,#pfDecision{margin:5px 0;gap:4px}
+ .pfView{scrollbar-gutter:auto}
+ #proof .pfGroup button:not(#pfScale){min-width:27px;padding:4px 7px}
+ #pfScale{min-width:60px}
+ #pfNumber{width:48px}
+ #proof .pfBox span{font-size:9px;min-width:12px;line-height:12px}
+}

@@ -1,6 +1,6 @@
 // Only numeric summaries and fixed labels survive a change of comparison.
 // The short download ID is shown locally and is never included in reports.
-import {pageNumber} from './readiness.mjs?v=2.12.0';
+import {pageNumber} from './readiness.mjs?v=2.13.0';
 
 const trim=x=>String(x??'').trim();
 const count=(n,label)=>n+' '+label+(n===1?'':'s');
