@@ -1,8 +1,9 @@
-import {openPDF} from './pdfengine.mjs?v=2.13.0';
-import {pdfSample} from './pdfsample.mjs?v=2.13.0';
-import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.13.0';
+import {installDifferences} from './diffview.mjs?v=2.14.0';
+import {openPDF} from './pdfengine.mjs?v=2.14.0';
+import {pdfSample} from './pdfsample.mjs?v=2.14.0';
+import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.14.0';
 
-export function installReview(choose){
+export function installReview(choose,download){
  const $=id=>document.getElementById(id),ui=k=>$('pf'+k),dialog=$('proof'),entries=new Map();
  const levels=[.5,.75,1,1.25,1.5,2,2.5,3];
  let selected=null,example='',zoom=2,issues=[],timer,started=false;
@@ -31,7 +32,9 @@ export function installReview(choose){
   view.onscroll=()=>syncFrom(pane);
   return pane;
  });
+ const diff=installDifferences(panes,ui,current,go,download);
  function syncFrom(a,force=false){
+  if(diff.paired())return;
   if(!force&&a.scrollTarget&&Math.abs(a.view.scrollTop-a.scrollTarget[0])<1.5&&Math.abs(a.view.scrollLeft-a.scrollTarget[1])<1.5)return;
   a.scrollTarget=null;
   if(!ui('Link').checked)return;
@@ -46,6 +49,7 @@ export function installReview(choose){
   p.message.textContent=msg;p.scrollTarget=null;
  }
  function reset(p){
+  diff.reset();
   p.rev++;p.draw++;p.attach++;p.task?.cancel();p.task=null;
   p.loading?.destroy();p.loading=null;p.doc=null;p.total=0;p.error='';
   p.fileName='';p.boxes=[];p.mapNote='';p.pending=false;p.failed=false;p.mapping=false;
@@ -68,6 +72,7 @@ export function installReview(choose){
  function invalidate(){ui('Verify').checked=false;}
  function update(){
   const n=current(),max=maxPage(),ready=available();
+  diff.reflect(ready,!!example);
   ui('Number').max=max;ui('Number').disabled=!panes.some(p=>p.total);
   ui('Total').textContent='of '+max;
   ui('Prev').disabled=n<=1;ui('Next').disabled=n>=max;
@@ -83,7 +88,7 @@ export function installReview(choose){
    p.file.hidden=!!example;
    p.map.hidden=!selected||!p.doc||!!mismatch(p)||!issues.length;
    p.title.textContent=p.i&&selected?selected.name:p.name;
-   p.pages.textContent=p.total?p.total+(p.total===1?' page':' pages'):'';
+   p.pages.textContent=diff.paired()?'Page '+diff.page(p.i)+' of '+p.total:p.total?p.total+(p.total===1?' page':' pages'):'';
    p.desc.textContent=p.error||(mismatch(p)?'Log expects '+selected.expected[p.i]+(selected.expected[p.i]===1?' page.':' pages.')+' Check this file.':
      [p.mapNote,p.fileName].filter(Boolean).join(' · '))||(selected?'Expected pages · '+selected.expected[p.i]:'PDF up to 32 MiB');
    p.desc.title=p.desc.textContent;
@@ -92,12 +97,13 @@ export function installReview(choose){
   const bad=panes.some(p=>mismatch(p)||p.error||p.failed);
   ui('Status').textContent=bad?'Check the indicated copy before continuing.':
    panes.some(p=>p.pending||p.mapping)?'Reading local files…':
+   diff.inspecting()?'Blue outlines locate detected labels. A missing label or newly blank area needs manual inspection.':diff.paired()?'Matching words on different pages. Check surrounding content for changes.':
    ready?(panes[0].total!==panes[1].total?'Different page counts. Extra pages appear beside an empty pane.':
    'Both copies have the same page count.'): 'Select two PDFs to compare. Files stay on this device.';
-  ui('Hint').textContent=example?'Amber outlines estimate overflow locations from these PDFs’ Overleaf SyncTeX maps. Select a warning to inspect it.':
+  ui('Hint').textContent=diff.inspecting()?'Check the illustration, data or formula itself. Matching labels cannot verify the full content.':diff.paired()?'Teal boxes mark matching text. Scrolling is independent. Back to pages restores the pixel comparison.':example?'Purple marks visual changes by page number, including reflow. Amber outlines estimate overflow locations from SyncTeX.':
    selected?'Check each PDF against its build. For estimated highlights, get output.synctex.gz from Overleaf → View logs → Other logs and files. Inspect unmapped warnings manually.':
    'For warning locations and a saved choice, add a verified layout under Compare compiled layouts and select Review PDFs.';
-  ui('IssueBar').hidden=!issues.length;
+  ui('IssueBar').hidden=diff.paired()||!issues.length;
   ui('Mark').disabled=!issues.length;
   const k=ui('Issue').selectedIndex,issue=issues[k];
   if(issue){
@@ -112,7 +118,7 @@ export function installReview(choose){
  }
  function mark(p){
   p.sheet.querySelectorAll('.pfBox').forEach(b=>b.remove());
-  if(!ui('Mark').checked||!p.ready||mismatch(p))return;
+  if(diff.paired()||!ui('Mark').checked||!p.ready||mismatch(p))return;
   p.boxes.forEach((b,k)=>{
    if(!b||b.pg!==p.page)return;
    const {width:w,height:h}=p;
@@ -129,7 +135,7 @@ export function installReview(choose){
   });
  }
  async function render(p,retain=false){
-  const token=++p.draw,n=current(),doc=p.doc;
+  const token=++p.draw,n=diff.page(p.i),doc=p.doc;
   p.task?.cancel();p.task=null;
   if(!doc)return;
   p.pending=false;
@@ -168,7 +174,8 @@ export function installReview(choose){
   }finally{if(token===p.draw){p.pending=false;update();}}
  }
  async function load(i,file,embedded=false){
-  const p=panes[i];reset(p);invalidate();
+  const p=panes[i],wasPaired=diff.paired();reset(p);invalidate();
+  if(wasPaired)render(panes[1-i]);
   const rev=p.rev;
   p.pending=true;p.fileName=file.name;blank(p,'Opening PDF…');update();
   try{
@@ -205,16 +212,18 @@ export function installReview(choose){
   }catch{if(token===p.attach)p.mapNote='Map rejected. Check build and format.';}
   finally{if(token===p.attach){p.mapping=false;await render(p,true);update();}}
  }
- async function go(n,retain=false){
+ async function go(n,retain=false,focus=false){
+  if(!retain&&!focus)diff.unfocus();
   ui('Number').value=Math.min(maxPage(),Math.max(1,Math.floor(Number(n)||1)));
   await Promise.all(panes.map(p=>render(p,retain)));
   if(panes.every(p=>p.ready))syncFrom(panes[0],true);
+  if(focus||retain)diff.center();
   update();
  }
  async function jump(preferred=panes[0]){
   const k=ui('Issue').selectedIndex,b=preferred.boxes[k]||panes[1-preferred.i].boxes[k];
   if(!b)return;
-  ui('Mark').checked=true;
+  diff.unfocus();ui('Mark').checked=true;
   if(current()!==b.pg)await go(b.pg);
   panes.forEach(mark);
   const p=panes.find(p=>p.boxes[k]===b&&p.ready);

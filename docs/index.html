@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.13.0">
-  <script type="module" src="app.mjs?v=2.13.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.14.0">
+  <script type="module" src="app.mjs?v=2.14.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -24,7 +24,7 @@
     </section>
 
     <section class="pdfEntry" id="pdfReview" aria-labelledby="pdfTitle">
-      <div><h2 id="pdfTitle">Visual PDF review</h2><p>Check page breaks and compare two compiled copies side by side.</p></div>
+      <div><h2 id="pdfTitle">Visual PDF review</h2><p>Find visual differences between two compiled PDFs, page by page.</p></div>
       <div><button type="button" class="button small textbtn" id="pdfExample">Try IEEE example</button>
       <button type="button" class="button small primary" id="pdfOpen">Compare PDFs</button></div>
     </section>
@@ -33,13 +33,35 @@
         <header class="pfHead"><div><strong id="proofTitle">Visual PDF review</strong><span id="pfMode"></span></div>
           <button type="button" id="pfClose" aria-label="Close PDF review">Close ×</button></header>
         <div class="pfBar">
-          <div class="pfGroup"><button id="pfPrev" aria-label="Previous page">‹</button>
+          <button type="button" id="pfBack" hidden>Back to pages</button><div class="pfGroup" id="pfOrdinary"><button id="pfPrev" aria-label="Previous page">‹</button>
           <label>Page <input type="number" min="1" value="1" id="pfNumber"></label><span id="pfTotal"></span>
           <button id="pfNext" aria-label="Next page">›</button></div>
           <div class="pfGroup"><button id="pfMinus" aria-label="Zoom out">−</button><button id="pfScale" title="Fit both pages to the pane width">Fit width</button><button id="pfPlus" aria-label="Zoom in">+</button></div>
           <label><input id="pfLink" type="checkbox" checked> Link scrolling</label>
-          <label><input id="pfMark" type="checkbox" checked> Highlights</label>
+          <label><input id="pfMark" type="checkbox" checked> Warnings</label>
           <button id="pfClear">Clear PDFs</button>
+        </div>
+        <div id="pfDiff" hidden>
+          <button type="button" id="pfScan">Find differences</button>
+          <span id="pfSummary" role="status" aria-live="polite"></span>
+          <select aria-label="Page comparison results" id="pfDiffPage" hidden></select>
+          <label hidden><input type="checkbox" checked id="pfTint" title="Purple marks areas with pixel changes, including reflow."> Show differences</label>
+        </div>
+        <div id="pfRegions" hidden>
+          <div id="pfSteps" class="pfGroup">
+            <button id="pfEarlier" aria-label="Previous changed region">‹</button>
+            <span id="pfCount" role="status">Changes</span>
+            <button id="pfLater" aria-label="Next changed region">›</button>
+          </div>
+          <label id="pfMoves" hidden>Text matches
+            <select id="pfMatch" aria-label="Text matches across pages"></select>
+          </label>
+          <span id="pfNotice"></span>
+        </div>
+        <div id="pfAudit" hidden>
+         <div id="pfInventory"><strong id="pfVerdict" role="status"></strong><span id="pfTotals"></span></div>
+         <select id="pfObject" aria-label="Inspect figure, table or equation"></select>
+         <button id="pfReport" type="button">Download report</button>
         </div>
         <div class="pfColumns" id="pfColumns"></div>
         <div class="pfFoot">
@@ -383,6 +405,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.13.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.14.0</span></footer>
 </body>
 </html>

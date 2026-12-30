@@ -304,3 +304,60 @@ body:has(#proof[open]){overflow:hidden}
  #pfNumber{width:48px}
  #proof .pfBox span{font-size:9px;min-width:12px;line-height:12px}
 }
+
+/* Rendered page differences are independent of compiler warning locations. */
+#pfDiff{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:9px 16px;border-bottom:1px solid #dbd7ef;background:#f6f5ff;color:#3c3366;font-size:13px}
+#proof #pfScan{background:#5744af;border-color:#5744af;color:white}
+#proof #pfScan:hover{background:#453596}
+#proof #pfDiff[data-state=done] #pfScan{background:white;color:#493894;border-color:#c4bce5}
+#pfSummary{font-weight:600;margin-right:auto}
+#pfDiffPage{font-size:13px;width:auto;max-width:100%;background:white;border:1px solid #b7aedb;border-radius:6px;padding:6px;color:#302651}
+#proof #pfTint{accent-color:#6048c1}
+.pfTint{position:absolute;inset:0;pointer-events:none;overflow:hidden;mix-blend-mode:multiply}
+.pfTint img{display:block;max-width:none;image-rendering:pixelated}
+@media(max-width:760px){
+ #pfDiff{padding:6px 10px;gap:4px 8px;font-size:11px}
+ #pfDiffPage{min-width:0;width:0;flex:1 1 42%;font-size:11px;padding:5px 1px}
+ #pfSummary{flex:1 1 calc(100% - 122px);line-height:1.3}
+ #proof #pfDiff label{font-size:11px;padding:1px 0}
+ .proofShell{min-height:720px}
+}
+
+@media(max-width:760px){
+ .pfPaneTop:has(.pfFile[hidden]+.pfFile[hidden]){min-height:0}
+}
+#pfDiffPage{appearance:auto}
+
+/* Region navigation and cross-page text inspection */
+#pfRegions{display:flex;align-items:center;flex-wrap:wrap;gap:7px 17px;padding:6px 16px;background:#faf9ff;border-bottom:1px solid #dbd7ef;color:#40366a;font-size:13px}
+#proof #pfSteps button{color:#493894;border-color:#c4bce5;padding:3px 8px;min-width:30px}
+#pfCount{font-weight:650;font-variant-numeric:tabular-nums;text-align:center;min-width:92px}
+#pfMoves{min-width:0;margin-left:auto;max-width:100%}
+#pfMatch{appearance:auto;width:min(38vw,416px);min-width:0;padding:5px;color:#14594d;border:1px solid #8db9af;border-radius:6px;background:#fff;text-overflow:ellipsis;font-size:13px}
+#pfNotice{font-size:12px;color:#415f5a}
+.pfFocus{position:absolute;z-index:2;outline:2px solid #5030bc;box-shadow:0 0 0 4px #fff9;border-radius:3px;min-height:3px;min-width:3px;pointer-events:none}
+.pfMatchFocus{outline-color:#007766;outline-offset:2px;background:#11b89f32}
+@media(max-width:760px){
+ #pfRegions{padding:5px 10px;gap:4px 8px}
+ #pfCount{font-size:11px;min-width:67px}
+ #proof #pfSteps button{min-width:25px;line-height:16px}
+ #proof #pfMoves{flex:1 1 130px;padding:0;font-size:0;gap:0}
+ #pfMatch{font-size:11px;width:100%;padding:5px 2px}
+ #pfNotice{font-size:11px}
+ .proofShell{min-height:755px}
+}
+
+#pfAudit{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:7px 16px;background:#f3faf8;font-size:13px;color:#24564b}
+#pfInventory{display:flex;gap:5px 12px;align-items:baseline;flex-wrap:wrap;margin-right:auto}
+#pfAudit[data-warn=true]{background:#fff6e8;color:#854415}
+#pfObject{appearance:auto;padding:5px 7px;border:1px solid #a5bdb7;color:#173932;border-radius:6px;background:#fff;width:min(31vw,400px);min-width:0;text-overflow:ellipsis;font-size:13px}
+#proof #pfReport{color:white;background:#136351;border-color:#136351}
+#proof #pfReport:hover{background:#104b40}
+#proof .pfObjectFocus{background:#2788f726;outline:2px solid #105fb2;outline-offset:2px}
+@media(max-width:760px){
+ #pfAudit{padding:5px 10px;gap:5px 8px;font-size:11px}
+ #pfInventory{width:100%;gap:4px 9px}
+ #pfObject{width:0;flex:1 1 40%;font-size:11px}
+ #proof #pfReport{font-size:11px;padding:5px}
+ .proofShell{min-height:804px}
+}
