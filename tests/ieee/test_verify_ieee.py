@@ -1,9 +1,12 @@
 """Offline tests for the IEEE example. Variations here are synthesized."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from verify_ieee import (REFERENCE, EXPECTED_BOXES, AREA, PINNED, REFERENCE_VERSIONS,
-                         inspect_report, check_run)
+                         inspect_report, check_run, main)
 
 REF = REFERENCE.read_bytes()
 
@@ -19,6 +22,55 @@ class TestReport(unittest.TestCase):
         report = check_run(variant(21027), EXPECTED_BOXES, "default")
         self.assertEqual(report["status"], "REVIEW_PIXEL_DIFFERENCE")
         self.assertEqual(report["delta"], 159)
+
+    def test_live_chromium_line_edges(self):
+        data = variant(21029)
+        result = check_run(data, EXPECTED_BOXES, "slight")
+        # Match the actual v2.14.1 downloads before and after the CI update.
+        self.assertEqual(result["sha256"],
+                         "298119f90a7d8d35a690a530b441c06527327eb8a90ab4706b8a3378c928935f")
+        self.assertEqual(result["profile_delta"], 1)
+        self.assertEqual(result["delta"], 161)
+        with self.assertRaisesRegex(ValueError, "within one"):
+            check_run(data, EXPECTED_BOXES, "slight", variant(21028))
+        with self.assertRaisesRegex(ValueError, "positions"):
+            check_run(data, EXPECTED_BOXES[:-1], "default")
+
+    def test_live_count_is_never_a_pinned_reference(self):
+        for profile in PINNED:
+            with self.subTest(profile=profile), self.assertRaisesRegex(ValueError, "Expected"):
+                check_run(variant(21029), EXPECTED_BOXES, profile, pinned=True,
+                          version=REFERENCE_VERSIONS["chromium"])
+
+    def test_reviewed_cli_is_opt_in_and_engine_specific(self):
+        cases = [
+            ([], 21029, 1, "REVIEW_PIXEL_DIFFERENCE"),
+            (["--allow-reviewed"], 21029, 0, "REVIEWED_VARIANT"),
+            (["--allow-reviewed"], 21027, 0, "REVIEWED_VARIANT"),
+            (["--allow-reviewed"], 20868, 0, "EXACT"),
+            (["--allow-reviewed"], 21030, 1, "REVIEW_PIXEL_DIFFERENCE"),
+            (["--allow-reviewed", "--engine", "firefox"], 21029, 1, "REVIEW_PIXEL_DIFFERENCE"),
+            (["--allow-reviewed", "--engine", "webkit"], 21029, 1, "REVIEW_PIXEL_DIFFERENCE"),
+        ]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "download.md"
+            for flags, count, code, state in cases:
+                path.write_bytes(variant(count))
+                with self.subTest(flags=flags, count=count), redirect_stdout(StringIO()) as out:
+                    self.assertEqual(main([*flags, str(path)]), code)
+                    self.assertEqual(out.getvalue().split()[2], state)
+
+    def test_reviewed_report_cannot_hide_an_error_in_a_batch(self):
+        with TemporaryDirectory() as folder, redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            good, bad = Path(folder) / "good.md", Path(folder) / "bad.md"
+            good.write_bytes(variant(21029))
+            args = ["--allow-reviewed", str(bad), str(good)]
+            bad.write_bytes(variant(21030))
+            self.assertEqual(main(args), 1)
+            bad.write_bytes(variant(21029).replace(b"Table I", b"Table II"))
+            self.assertEqual(main(args), 2)
+            bad.write_bytes(variant(21029).replace(b"1.93%", b"1.91%"))
+            self.assertEqual(main(args), 2)
 
     def test_no_tolerance_within_profile(self):
         with self.assertRaisesRegex(ValueError, "within one"):
@@ -42,7 +94,8 @@ class TestReport(unittest.TestCase):
 
     def test_engines_cannot_borrow_measurements(self):
         for engine, pixels in [("chromium",20940), ("firefox",20868), ("webkit",21027),
-                               ("firefox",20941), ("webkit",20939)]:
+                               ("firefox",20941), ("webkit",20939),
+                               ("firefox",21029), ("webkit",21029)]:
             with self.subTest(engine=engine, pixels=pixels), self.assertRaisesRegex(ValueError, "Unreviewed"):
                 check_run(variant(pixels), EXPECTED_BOXES, "default", engine=engine)
 
@@ -66,7 +119,7 @@ class TestReport(unittest.TestCase):
                           "default", engine=engine)
 
     def test_unknown_measurements_fail_even_if_consistent(self):
-        for count in [20869, 21026, 700000]:
+        for count in [20869, 21026, 21030, 700000]:
             with self.assertRaisesRegex(ValueError, "Unreviewed"):
                 check_run(variant(count), EXPECTED_BOXES, "full")
 
