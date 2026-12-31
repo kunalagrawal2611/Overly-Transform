@@ -317,9 +317,10 @@ The suite builds the standalone app and serves the web app on loopback. Each pro
 | Firefox 153.0 | Default | 20,940 |
 | WebKit 26.5 | Default | 20,940 |
 
-- `npm run test:render` runs all 24 cases. Use `npm run test:render -- --engine firefox` to run one engine. CI runs each engine independently. Each engine accepts only reviewed counts for the exact PDF pair. Chromium also recognizes the historical live count of 21,027. Unknown counts stop the run for review.
+- `npm run test:render` runs all 24 cases. Use `npm run test:render -- --engine firefox` to run one engine. CI runs each engine independently. Each engine accepts only reviewed counts for the exact PDF pair. Chromium also recognizes two reviewed live counts, 21,027 and 21,029. The latter came from five line-edge pixels crossing the 32-level cutoff relative to slight hinting. Three entered the count and two dropped out. Unknown counts stop the run for review.
 - `npm run test:render -- --pinned --output output/ieee` requires the reference browser versions and the exact count for each setting. Supply a new output directory for each run.
 - `python3 tests/ieee/verify_ieee.py --engine webkit pdf-comparison.md` compares a download with the selected engine’s default reference. Exit code 0 means an exact match. Code 1 flags a pixel-only difference. Code 2 indicates malformed input, a structural change or a read error. Without an engine argument the checker uses Chromium. Only the browser tests can check on-screen geometry.
+- Use `python3 tests/ieee/verify_ieee.py --engine chromium --allow-reviewed pdf-comparison.md` to check a download against all reviewed counts for Chromium. A known variation prints `REVIEWED_VARIANT` and returns 0. The default count still prints `EXACT`. Unknown counts return 1, and changes outside the two pixel measurements or inconsistent percentages return 2. For multiple files, the highest exit code wins. This option does not change the pinned browser tests.
 
 The reference values apply to the built-in example only. When changing the version or report copy, review the reference Markdown and its SHA-256 together. Independently inspect an unfamiliar pixel count before updating the appropriate engine’s fixtures. WebKit on Linux does not establish Safari compatibility on Apple devices.
 
