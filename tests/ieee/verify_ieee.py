@@ -35,8 +35,9 @@ ENGINE_PROFILES = {
 }
 REFERENCE_VERSIONS = {"chromium": "158.0.8127.0", "firefox": "153.0", "webkit": "26.5"}
 OBSERVED = {key: frozenset(profiles.values()) for key, profiles in ENGINE_PROFILES.items()}
-# The live Chromium run had a single additional pixel below the cutoff.
-OBSERVED["chromium"] |= {21027}
+# Live Chromium vs. slight hinting: one pixel dropped in the first run.
+# In v2.14.1, line edges at gray 123 instead of 127 added three and dropped two.
+OBSERVED["chromium"] |= {21027, 21029}
 # x, y, width and height on the fixed 918 × 1188 comparison grid.
 EXPECTED_BOXES = [[72, 176, 448, 64], [72, 248, 480, 56], [72, 312, 480, 128], [432, 440, 24, 16], [72, 472, 424, 16], [136, 496, 248, 16]]
 
@@ -64,20 +65,24 @@ def check_run(data, boxes, profile, baseline=None, pinned=False, *,
     return stats
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=ENGINE_PROFILES, default="chromium")
+    parser.add_argument("--allow-reviewed", action="store_true",
+                        help="Also accept reviewed pixel counts for the selected engine")
     parser.add_argument("files", nargs="+", type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     code = 0
     for path in args.files:
         try:
             row = inspect_report(path.read_bytes())
             delta = row["pixels"] - ENGINE_PROFILES[args.engine]["default"]
             state = "REVIEW_PIXEL_DIFFERENCE" if delta else "EXACT"
+            if delta and args.allow_reviewed and row["pixels"] in OBSERVED[args.engine]:
+                state = "REVIEWED_VARIANT"
             print(path.name, args.engine, state, row["pixels"], f"({delta:+d})",
                   row["percent"] + "%", row["sha256"])
-            if delta:
+            if state == "REVIEW_PIXEL_DIFFERENCE":
                 code = max(1, code)
         except (OSError, ValueError) as error:
             print(path.name, "FAILED", str(error), file=sys.stderr)
