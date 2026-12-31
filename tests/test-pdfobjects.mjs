@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import assert from 'node:assert/strict';
 import {pageObjects,inspectInk,compareObjects,objectCollector,pdfReport} from '../docs/pdfobjects.mjs';
 function test(name,fn){fn();console.log('PASS '+name);}
@@ -108,4 +109,12 @@ test('Recover a lowered equation tag following a brace without using an incomple
 test('Find a tag centered beside multiple equation lines and ignore a prose reference',()=>{
  const marks=page(item('r',90,700),item('=',110,700),item('s',130,700),item('+',150,700),item('t',170,700),item('u',100,665),item('(1)',275,700),item('Equation (1) already fits the column.',90,640));
  assert.equal(marks.length,1);assert.equal(marks[0].id,'1');
+});
+test('IEEE report retains the rendering note, move and labels at the reference pixel count',()=>{
+ const results=[{kind:'changed',changed:20868,pixels:918*1188},{kind:'right'}];
+ const labels=['Table','Equation','Figure'].map((kind,i)=>({kind,id:i?'1':'I',page:1}));
+ const adjusted=labels.map((m,i)=>({...m,page:i?1:2}));
+ const md=pdfReport(results,Array.from({length:6},()=>({page:1})),[{pair:[{page:1},{page:2}]}],
+                    compareObjects(labels,adjusted),false);
+ assert.equal(md,readFileSync(new URL('./ieee/reference.md',import.meta.url),'utf8'));
 });
