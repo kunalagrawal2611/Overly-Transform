@@ -1,3 +1,13 @@
+# Overleaf Transform 2.14.1
+
+December 30, 2026
+
+- The IEEE demo and PDF comparison report explain why pixel counts may vary between browsers.
+- Release tests check both bundled PDFs, the exact cutoff for counting pixels and the downloaded Markdown. The browser tests compare standalone and web output at two viewport widths in Chromium, Firefox and WebKit. Each engine has its own reviewed pixel counts.
+- Each browser run also checks the sample conversion and opens the downloaded ZIP. The three engines run in separate CI jobs.
+- A changed section, moved label, incorrect percentage or shifted region fails verification. The reference mode also catches single-pixel deviations from the expected count for each setting.
+- The PDF renderer, the 32-level threshold and the conversion logic are unchanged.
+
 # Overleaf Transform 2.14.0
 
 December 30, 2026

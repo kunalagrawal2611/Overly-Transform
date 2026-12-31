@@ -1,6 +1,6 @@
-import {objectCollector,labelFor,objectSummary,pdfReport} from './pdfobjects.mjs?v=2.14.0';
-import {findRegions,textCollector} from './regions.mjs?v=2.14.0';
-import {scanPDFs,diffLabel,diffSummary} from './pdfdiff.mjs?v=2.14.0';
+import {objectCollector,labelFor,objectSummary,pdfReport} from './pdfobjects.mjs?v=2.14.1';
+import {findRegions,textCollector} from './regions.mjs?v=2.14.1';
+import {scanPDFs,diffLabel,diffSummary} from './pdfdiff.mjs?v=2.14.1';
 
 // A transparent image leaves PDF rendering, scroll geometry and warning buttons intact.
 function imageFor(area){

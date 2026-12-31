@@ -4,7 +4,7 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.14.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
+**Version 2.14.1** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
 
 Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
 
@@ -21,6 +21,8 @@ For common two-column layouts, the viewer uses repeated lines on both sides of t
 Choose **Download report** after the scan to save a Markdown summary of page changes, possible moves and label findings. It includes object numbers and page locations. Filenames, excerpts, formulas and images stay out of the report.
 
 For pixel counts, pages are paired by number. The engine compares equal-size pages rendered at up to 108 dpi with a two-million-pixel cap per page. A pixel counts once when any RGB channel changes by at least 32 levels. The percentages refer to the entire raster, including margins. The viewer shades matching positions on both sides in 8 × 8 pixel tiles. A purple area on blank paper can mean the other copy has visible content at that location.
+
+Browsers can position letters and smooth thin lines differently. A shade near the cutoff can change the pixel count. For repeatable counts, use the same browser version and rendering settings. Check page counts, changed regions, moved text and object labels separately.
 
 A moved paragraph or a font substitution can produce changes. Small or low-contrast edits may fall below the threshold. Extra pages, page size differences and render failures receive separate labels. A text match can suggest a move but cannot establish that an entire figure, table or paragraph survived. Image-only content requires manual review. It has no effect on recommendations, decisions or exported projects.
 
@@ -295,7 +297,33 @@ npm test
 
 Node.js 22 or newer is required to run the tests. The automated test suite uses synthetic fixtures to exercise template adapters, anonymous and final modes, dependency selection, and ZIP validation.
 
-To test additional manuscripts locally, use paths **outside** the repository:
+### IEEE rendering checks
+
+Run `npm run test:reports` with Python 3.10 or later to test the report checker without a browser. For the complete release suite, install Python Playwright 1.62.0 in a dedicated environment and install its browser engines. You can select compatible binaries with `CHROMIUM_PATH`, `FIREFOX_PATH` and `WEBKIT_PATH`.
+
+```sh
+python3 -m pip install playwright==1.62.0
+python3 -m playwright install chromium firefox webkit
+npm run test:release
+```
+
+The suite builds the standalone app and serves the web app on loopback. Each profile runs both builds at 1280 and 360 CSS pixels. The four cases must produce byte-identical Markdown within that profile. Every run checks the six region boundaries, cross-page text match, three labels, report content and sample conversion ZIP. The app has no runtime dependency on Playwright.
+
+| Linux reference engine | Setting | Page 1 changed pixels |
+| --- | --- | ---: |
+| Chromium 158.0.8127.0 | Default or full hinting | 20,868 |
+| Chromium 158.0.8127.0 | No hinting | 21,012 |
+| Chromium 158.0.8127.0 | Slight hinting | 21,028 |
+| Firefox 153.0 | Default | 20,940 |
+| WebKit 26.5 | Default | 20,940 |
+
+- `npm run test:render` runs all 24 cases. Use `npm run test:render -- --engine firefox` to run one engine. CI runs each engine independently. Each engine accepts only reviewed counts for the exact PDF pair. Chromium also recognizes the historical live count of 21,027. Unknown counts stop the run for review.
+- `npm run test:render -- --pinned --output output/ieee` requires the reference browser versions and the exact count for each setting. Supply a new output directory for each run.
+- `python3 tests/ieee/verify_ieee.py --engine webkit pdf-comparison.md` compares a download with the selected engine’s default reference. Exit code 0 means an exact match. Code 1 flags a pixel-only difference. Code 2 indicates malformed input, a structural change or a read error. Without an engine argument the checker uses Chromium. Only the browser tests can check on-screen geometry.
+
+The reference values apply to the built-in example only. When changing the version or report copy, review the reference Markdown and its SHA-256 together. Independently inspect an unfamiliar pixel count before updating the appropriate engine’s fixtures. WebKit on Linux does not establish Safari compatibility on Apple devices.
+
+To test additional manuscripts locally, keep the paths **outside** the repository.
 
 ```sh
 node tests/test-engine.mjs /path/source.zip /path/template.zip /path/converted.zip

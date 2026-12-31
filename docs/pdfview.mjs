@@ -1,7 +1,7 @@
-import {installDifferences} from './diffview.mjs?v=2.14.0';
-import {openPDF} from './pdfengine.mjs?v=2.14.0';
-import {pdfSample} from './pdfsample.mjs?v=2.14.0';
-import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.14.0';
+import {installDifferences} from './diffview.mjs?v=2.14.1';
+import {openPDF} from './pdfengine.mjs?v=2.14.1';
+import {pdfSample} from './pdfsample.mjs?v=2.14.1';
+import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.14.1';
 
 export function installReview(choose,download){
  const $=id=>document.getElementById(id),ui=k=>$('pf'+k),dialog=$('proof'),entries=new Map();
@@ -100,7 +100,7 @@ export function installReview(choose,download){
    diff.inspecting()?'Blue outlines locate detected labels. A missing label or newly blank area needs manual inspection.':diff.paired()?'Matching words on different pages. Check surrounding content for changes.':
    ready?(panes[0].total!==panes[1].total?'Different page counts. Extra pages appear beside an empty pane.':
    'Both copies have the same page count.'): 'Select two PDFs to compare. Files stay on this device.';
-  ui('Hint').textContent=diff.inspecting()?'Check the illustration, data or formula itself. Matching labels cannot verify the full content.':diff.paired()?'Teal boxes mark matching text. Scrolling is independent. Back to pages restores the pixel comparison.':example?'Purple marks visual changes by page number, including reflow. Amber outlines estimate overflow locations from SyncTeX.':
+  ui('Hint').textContent=diff.inspecting()?'Check the illustration, data or formula itself. Matching labels cannot verify the full content.':diff.paired()?'Teal boxes mark matching text. Scrolling is independent. Back to pages restores the pixel comparison.':example?'Purple shows changes, including reflow. Amber marks possible overflow. Pixel counts can vary by browser.':
    selected?'Check each PDF against its build. For estimated highlights, get output.synctex.gz from Overleaf → View logs → Other logs and files. Inspect unmapped warnings manually.':
    'For warning locations and a saved choice, add a verified layout under Compare compiled layouts and select Review PDFs.';
   ui('IssueBar').hidden=diff.paired()||!issues.length;

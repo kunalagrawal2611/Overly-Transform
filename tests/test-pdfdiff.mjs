@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {pdfSample} from "../docs/pdfsample.mjs";
 import assert from 'node:assert/strict';
 import {comparePixels,rasterPlan,scanPDFs,diffLabel,diffSummary} from '../docs/pdfdiff.mjs';
 const test=async(name,fn)=>{await fn();console.log('PASS '+name);};
@@ -57,4 +59,17 @@ await test('Cancelled scans cannot append stale results or request the other doc
  const left={numPages:1,getPage(){opened();return new Promise(r=>{done=r;});}};
  const job=scanPDFs(left,{numPages:1,getPage(){reads++;}},()=>{reads++;});
  await started;job.stop();done({cleanup(){}});await job.done;assert.equal(reads,0);
+});
+await test('IEEE caption and rule overlap changes classification exactly at 32 levels',()=>{
+ for(const [line,caption,expected] of [[127,130,0],[127,161,1],[129,161,1],[130,161,0]]){
+  const gray=n=>new Uint8ClampedArray([n,n,n,255]);
+  for(const [a,b] of [[line,caption],[caption,line]]){
+   assert.equal(comparePixels(gray(a),gray(b),1,1).changed,expected);
+  }
+ }
+});
+await test('Pin both public IEEE example PDFs before comparing rendering baselines',()=>{
+ const digest=data=>createHash('sha256').update(Buffer.from(data,'base64')).digest('hex');
+ assert.equal(digest(pdfSample.original),'11e252d7f9d3344e029c1de9e7df7d15a0fe4ad186b705dcbaaccda6747750d5');
+ assert.equal(digest(pdfSample.span.data),'310a94a6c9a7634a25cdfd3d34fb0292216df741e458f21c5161f4cb3c385277');
 });
