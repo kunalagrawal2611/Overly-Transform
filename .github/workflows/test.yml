@@ -37,4 +37,17 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install playwright==1.62.0
       - run: python -m playwright install --with-deps ${{ matrix.engine }}
-      - run: python tests/ieee/run_matrix.py --engine ${{ matrix.engine }}
+      # Use the grayscale reference raster for these monochrome PDF fixtures.
+      # Keep system fonts and hinting settings. Scope the override to this step.
+      - name: Compare IEEE reports with grayscale font rendering
+        run: |
+          export FONTCONFIG_FILE="$RUNNER_TEMP/ieee-fonts.conf"
+          cat > "$FONTCONFIG_FILE" <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <include>/etc/fonts/fonts.conf</include>
+            <match target="font"><edit name="rgba" mode="assign"><const>none</const></edit></match>
+          </fontconfig>
+          XML
+          python tests/ieee/run_matrix.py --engine ${{ matrix.engine }}
