@@ -1,6 +1,6 @@
 # PDF comparison
 
-Overleaf Transform 2.15.0 · Visual review
+Overleaf Transform 2.16.0 · Visual review
 
 Original pages | Adjusted pages | Changed regions | Cross-page text matches shown
 ---: | ---: | ---: | ---:

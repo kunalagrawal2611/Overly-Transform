@@ -1,9 +1,9 @@
-"""Compare only the Overleaf Transform v2.15.0 built-in IEEE report."""
+"""Compare only the Overleaf Transform v2.16.0 built-in IEEE report."""
 import argparse, hashlib, re, sys
 from pathlib import Path
 
 REFERENCE = Path(__file__).resolve().parent / "reference.md"
-DIGEST = "a2c09581638bd0bdce8bd8a52eed1a8b4236daeb334be4925ca70060b6ffcfa7"
+DIGEST = "5e14bac7e8e0ddf458d332f46a7c09a2ba21e3cc7b7fc12cfb53b36955dc5b43"
 # The two 612 x 792 point pages are compared at 1.5 pixels per point.
 AREA = 918 * 1188
 ROW = re.compile(rb"(?m)^1 [|] ([0-9]{1,3}\.[0-9]{2})% of pixels changed [|] ([1-9][0-9]{0,6}) [|] 6$")
