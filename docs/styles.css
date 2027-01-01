@@ -311,6 +311,11 @@ body:has(#proof[open]){overflow:hidden}
 #proof #pfScan:hover{background:#453596}
 #proof #pfDiff[data-state=done] #pfScan{background:white;color:#493894;border-color:#c4bce5}
 #pfSummary{font-weight:600;margin-right:auto}
+#proof #pfSmart{accent-color:#5744af}
+#proof .pfSmart{cursor:pointer;color:#493894;font-weight:650}
+#proof #pfDiff[data-state=busy] .pfSmart{cursor:default;opacity:.7}
+#proof #pfDiffPage{max-width:min(100%,470px);text-overflow:ellipsis}
+#proof #pfDiff[data-state=done] #pfSummary{flex:1 1 180px}
 #pfDiffPage{font-size:13px;width:auto;max-width:100%;background:white;border:1px solid #b7aedb;border-radius:6px;padding:6px;color:#302651}
 #proof #pfTint{accent-color:#6048c1}
 .pfTint{position:absolute;inset:0;pointer-events:none;overflow:hidden;mix-blend-mode:multiply}
@@ -318,6 +323,9 @@ body:has(#proof[open]){overflow:hidden}
 @media(max-width:760px){
  #pfDiff{padding:6px 10px;gap:4px 8px;font-size:11px}
  #pfDiffPage{min-width:0;width:0;flex:1 1 42%;font-size:11px;padding:5px 1px}
+ #pfDiff:has(#pfSmart:checked) #pfDiffPage{flex-basis:100%}
+ #pfDiff:has(#pfSmart:checked) #pfDiffPage+label{order:-1}
+ #pfDiff:has(#pfSmart:checked) :is(#pfScan,.pfSmart){order:-2}
  #pfSummary{flex:1 1 calc(100% - 122px);line-height:1.3}
  #proof #pfDiff label{font-size:11px;padding:1px 0}
  .proofShell{min-height:720px}
@@ -360,4 +368,53 @@ body:has(#proof[open]){overflow:hidden}
  #pfObject{width:0;flex:1 1 40%;font-size:11px}
  #proof #pfReport{font-size:11px;padding:5px}
  .proofShell{min-height:804px}
+}
+
+/* Manual pairing preview. Limit scrolling to the table on taller screens. */
+#pfPairs{color:var(--ink);border:0;border-radius:16px;padding:0;width:min(540px,94vw);max-width:94vw;max-height:94dvh;box-shadow:0 18px 80px #081d2755}
+#pfPairs::backdrop{background:#112c3699}
+.pfEditor{display:flex;flex-direction:column;gap:12px;padding:22px;font-size:14px}
+#pfPairs h2,#pfPairs p{margin:0;line-height:1.45}
+#pfPairs h2{color:#103b34;font-size:20px}
+#pfPairs p{font-size:13px;color:#4b6360}
+.pfPairFields{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:12px}
+#proof .pfPairFields label{display:grid;min-width:0;font-weight:650}
+.pfPairFields select{appearance:auto;width:100%;min-width:0;height:36px;border:1px solid #99b6af;border-radius:7px;padding:4px 8px;color:#153e37;background:white}
+#proof #pfSetPair{background:#f1efff;border-color:#bdb5ef;color:#483599;height:36px}
+#pfPairs #pfPairNote{font-weight:600;color:#463682}
+#pfPairs #pfPairNote[data-error=true]{color:#992b1d}
+.pfPreview{border:1px solid #d4e2df;border-radius:9px;max-height:clamp(135px,calc(88dvh - 320px),310px);overflow:auto;overscroll-behavior:contain}
+.pfPreview table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;line-height:1.35}
+.pfPreview th,.pfPreview td{text-align:left;padding:8px 12px}
+.pfPreview th{position:sticky;top:0;background:#eaf3f0;color:#28574f}
+.pfPreview td{border-top:1px solid #e7efed}
+.pfPreview tr[data-basis=manual]{color:#46358e;background:#f6f4ff;font-weight:650}
+.pfPreview tr[data-active=true] td:first-child{box-shadow:inset 3px 0 #6752c7}
+#proof .pfPreview button{font-size:12px;padding:4px 7px;color:#493894}
+.pfPairActions{display:flex;align-items:center;gap:8px}
+#proof #pfResetPairs{margin-right:auto}
+#proof #pfApplyPairs{background:#106650;border-color:#106650;color:white}
+#proof #pfApplyPairs:hover{background:#095442}
+@media(max-width:760px){
+ #proof #pfEdit{padding:5px;font-size:11px}
+ #proof #pfAudit:has(#pfEdit:not([hidden])) #pfObject{flex:1 1 90px;min-width:0}
+}
+@media(max-width:520px){
+ .pfEditor{padding:14px;gap:10px}
+ .pfPairFields,.pfPairActions{gap:6px}
+ #proof #pfPairs button,#proof .pfPairFields label,#pfPairs p,.pfPreview table{font-size:12px}
+ #proof #pfPairs button{padding:6px}
+ .pfPairFields select{padding:4px}
+ .pfPreview th,.pfPreview td{padding:7px 4px}
+ #proof .pfPreview button{padding:4px;font-size:11px}
+}
+
+.pfPairFiles{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+#proof .pfPairFiles button{font-size:13px;padding:6px 10px}
+#proof #pfUndoLoad{border-color:transparent;color:#483599;text-decoration:underline}
+#pfPairs .pfPairHint{font-size:12px}
+#pfPairs .pfPreview{max-height:clamp(125px,calc(88dvh - 395px),310px)}
+@media(max-width:520px){
+ .pfPairFiles{gap:4px 6px}
+ #proof #pfPairs .pfPairFiles button{font-size:11px;padding:6px 5px}
 }

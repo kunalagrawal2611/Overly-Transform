@@ -1,0 +1,129 @@
+import {pairIdentity,encodePairs,readPairs} from './pairfile.mjs?v=2.15.0';
+import {correctPages,pairLabel} from './alignment.mjs?v=2.15.0';
+
+export function installPairEditor(ui,apply,download){
+ const dialog=ui('Pairs'),body=ui('Preview'),note=ui('PairNote'),save=ui('ApplyPairs');
+ const inputs=[ui('From'),ui('To')],reset=ui('ResetPairs'),set=ui('SetPair');
+ const store=ui('SavePairs'),load=ui('LoadPairs'),file=ui('PairFile'),undo=ui('UndoLoad');
+ const hint=ui('FileHint'),help=hint.textContent;
+ let hashes=[],previous=null,revision=0;
+ let base=[],draft=[],preview=[],initial='',focus=null;
+ function signature(rows){
+  return JSON.stringify(rows.filter(r=>r.basis==='manual').map(r=>r.pages));
+ }
+ function message(text,error=false){
+  note.textContent=text;note.dataset.error=String(error);
+ }
+ function show(next,selected){
+  const rows=correctPages(base,next);
+  revision++;previous=null;undo.hidden=true;
+  store.disabled=load.disabled||!next.length;
+  inputs.forEach((input,i)=>{input.value=selected[i]??'';});
+  draft=next;preview=rows;focus=selected;
+  const content=document.createDocumentFragment();
+  let active;
+  for(const {pages,basis} of rows){
+   const tr=document.createElement('tr');
+   tr.dataset.basis=basis;
+   for(const value of [pages[0]??'—',pages[1]??'—',pairLabel({basis}),'']){
+    const cell=document.createElement('td');cell.textContent=value;tr.append(cell);
+   }
+   if(basis==='manual'){
+    const button=document.createElement('button');
+    button.type='button';button.textContent='Remove';
+    button.setAttribute('aria-label','Remove correction for original '+(pages[0]??'none')+' and adjusted '+(pages[1]??'none'));
+    button.onclick=()=>{
+     show(draft.filter(p=>p[0]!==pages[0]||p[1]!==pages[1]),pages);
+     inputs[0].focus();
+    };
+    tr.lastChild.append(button);
+   }
+   const score=pages.reduce((v,n,i)=>v+(n&&selected[i]===n?1:0),0);
+   if(score&&(!active||score===2))active=tr;
+   content.append(tr);
+  }
+  body.replaceChildren(content);
+  if(active){
+   active.dataset.active='true';
+   const scroller=body.parentElement.parentElement;
+   scroller.scrollTop=active.getBoundingClientRect().top-scroller.getBoundingClientRect().top+
+    scroller.scrollTop-scroller.clientHeight/2;
+  }
+  reset.disabled=!draft.length;
+  save.disabled=initial===signature(rows);
+  message(draft.length?draft.length+' manual '+(draft.length===1?'correction':'corrections')+' · '+rows.length+' rows to compare.':'Showing automatic pairs.');
+ }
+ for(const input of inputs)input.onchange=()=>{
+  revision++;save.disabled=true;store.disabled=true;
+  message('Select Set pair to preview this choice.');
+ };
+ set.onclick=()=>{
+  const pages=inputs.map(el=>Number(el.value)||null);
+  try{show([...draft,pages],pages);}
+  catch(e){
+   message(e.message,true);
+   inputs.forEach((input,i)=>{input.value=focus[i]??'';});
+   save.disabled=initial===signature(preview);store.disabled=load.disabled||!draft.length;
+  }
+ };
+ store.onclick=()=>{
+  if(store.disabled)return;
+  try{
+   const data=encodePairs(base,hashes,draft);
+   download(new Blob([data],{type:'application/json'}),'page-corrections.json');
+   message('Downloading '+draft.length+' manual '+(draft.length===1?'correction.':'corrections.'));
+  }catch{message('Could not save the corrections file.',true);}
+ };
+ load.onclick=()=>file.click();
+ file.onchange=async()=>{
+  const source=file.files[0];file.value='';
+  if(!source||!dialog.open||load.disabled)return;
+  const token=++revision;
+  message('Checking the corrections file…');
+  try{
+   const edits=await readPairs(source,base,hashes);
+   if(!dialog.open||token!==revision)return;
+   const old={draft,focus};
+   show(edits,edits[0]);
+   previous=old;undo.hidden=false;
+   message(save.disabled?'These corrections already match the scan.':
+    'Loaded '+edits.length+' manual '+(edits.length===1?'correction.':'corrections.')+' Review, then apply to rescan.');
+  }catch(e){
+   if(dialog.open&&token===revision)message(e.message,true);
+  }
+ };
+ undo.onclick=()=>{
+  if(!previous)return;
+  show(previous.draft,previous.focus);
+  load.focus();
+ };
+ reset.onclick=()=>{show([],focus);inputs[0].focus();};
+ ui('CancelPairs').onclick=()=>dialog.close();
+ save.onclick=()=>{
+  if(save.disabled)return;
+  dialog.close();apply(base,preview,focus);
+ };
+ function clear(){
+  revision++;hashes=[];previous=null;file.value='';undo.hidden=true;
+  if(dialog.open)dialog.close();
+  base=[];draft=[];preview=[];focus=null;initial='';
+  body.replaceChildren();inputs.forEach(input=>input.replaceChildren());
+ }
+ dialog.onclose=()=>{if(!dialog.open)clear();};
+ return {clear,open(original,rows,current,fingerprints){
+  hashes=fingerprints;
+  try{pairIdentity(original,hashes);load.disabled=false;hint.textContent=help;}
+  catch(e){load.disabled=true;hint.textContent=e.message;}
+  base=original;initial=signature(rows);
+  const selected=rows[current-1].pages;
+  inputs.forEach((input,side)=>{
+   const total=rows.filter(row=>row.pages[side]).length;
+   input.replaceChildren(new Option('No page',''));
+   for(let n=1;n<=total;n++)input.add(new Option('Page '+n,String(n)));
+   input.value=selected[side]??'';
+  });
+  dialog.showModal();
+  show(rows.filter(r=>r.basis==='manual').map(r=>r.pages),selected);
+  inputs[0].focus();
+ }};
+}

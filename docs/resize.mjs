@@ -1,12 +1,12 @@
-import {newExportId,stampLine,hasExportTag} from './exportid.mjs?v=2.14.1';
+import {newExportId,stampLine,hasExportTag} from './exportid.mjs?v=2.15.0';
 // Source edits use fixed wrappers and optional IEEE float delimiters, never TeX from a log.
-import {equationCandidate} from './equations.mjs?v=2.14.1';
-import {encode} from './zip.mjs?v=2.14.1';
-import {scanMask} from './engine.mjs?v=2.14.1';
-import {verifyRepairTemplate,verifyTemplateFiles} from './repairs.mjs?v=2.14.1';
-import {analyzeLog} from './diagnostics.mjs?v=2.14.1';
-import {analyzeLayout} from './layout.mjs?v=2.14.1';
-import {scanSubmission} from './readiness.mjs?v=2.14.1';
+import {equationCandidate} from './equations.mjs?v=2.15.0';
+import {encode} from './zip.mjs?v=2.15.0';
+import {scanMask} from './engine.mjs?v=2.15.0';
+import {verifyRepairTemplate,verifyTemplateFiles} from './repairs.mjs?v=2.15.0';
+import {analyzeLog} from './diagnostics.mjs?v=2.15.0';
+import {analyzeLayout} from './layout.mjs?v=2.15.0';
+import {scanSubmission} from './readiness.mjs?v=2.15.0';
 
 const stop=reason=>({changes:[],reason});
 const open=String.raw`\begin{lrbox}{\OTlayoutbox}`;

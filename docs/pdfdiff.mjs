@@ -1,3 +1,4 @@
+import {planPages} from './alignment.mjs?v=2.15.0';
 // Compare rendered content, independent of the viewer's zoom or scroll position.
 // Page buffers are short-lived. Only one byte per 8 x 8 pixel tile is retained.
 const tile=8,threshold=32,limit=2000000;
@@ -54,25 +55,26 @@ async function pixels(page,plan,job){
   return ctx.getImageData(0,0,width,height).data;
  }finally{job.task=null;canvas.width=canvas.height=0;}
 }
-async function pair(left,right,n,job,collect,ink){
- if(n>left.numPages||n>right.numPages){
-  const side=n>left.numPages?1:0;
+async function pair(left,right,n,job,collect,ink,pages){
+ const [l,r]=pages;
+ if(!l||!r){
+  const side=l?0:1;
   if(collect){
-   const page=await (side?right:left).getPage(n);
-   try{if(!job.cancelled)await collect(page,side,n);}finally{page.cleanup();}
+   const page=await (side?right:left).getPage(pages[side]);
+   try{if(!job.cancelled)await collect(page,side,pages[side]);}finally{page.cleanup();}
   }
   return {kind:side?'right':'left'};
  }
  let a,b;
  try{
-  a=await left.getPage(n);
+  a=await left.getPage(l);
   if(job.cancelled)return;
-  b=await right.getPage(n);
+  b=await right.getPage(r);
   if(job.cancelled)return;
   if(collect){
-   await collect(a,0,n);
+   await collect(a,0,l);
    if(job.cancelled)return;
-   await collect(b,1,n);
+   await collect(b,1,r);
    if(job.cancelled)return;
   }
   const plan=rasterPlan(a.getViewport({scale:1}),b.getViewport({scale:1}));
@@ -80,24 +82,30 @@ async function pair(left,right,n,job,collect,ink){
   const before=await pixels(a,plan,job);
   if(job.cancelled)return;
   const after=await pixels(b,plan,job);
-  if(!job.cancelled)ink?.(n,before,after,plan);
+  if(!job.cancelled)ink?.(n,before,after,plan,pages);
   return comparePixels(before,after,plan.width,plan.height);
  }finally{
   // PDF.js defers cleanup if the same page is being drawn in the visible pane.
   a?.cleanup();b?.cleanup();
  }
 }
-export function scanPDFs(left,right,progress,collect,ink){
+export function scanPDFs(left,right,progress,collect,ink,onPlan,prepared){
  const job={cancelled:false,task:null,stop(){this.cancelled=true;this.task?.cancel();}};
- const total=Math.max(left.numPages,right.numPages);
+
  job.done=(async()=>{
+  const rows=onPlan?await (prepared||planPages(left,right,job)):null;
+  if(job.cancelled)return;
+  if(rows)onPlan(rows);
+  const total=rows?.length??Math.max(left.numPages,right.numPages);
   for(let n=1;n<=total;n++){
    await new Promise(resolve=>setTimeout(resolve,0));
    if(job.cancelled)return;
    let result;
-   try{result=await pair(left,right,n,job,collect,ink);}catch{result={kind:'failed'};}
+   const row=rows?.[n-1];
+   const pages=row?.pages||[n<=left.numPages?n:null,n<=right.numPages?n:null];
+   try{result=await pair(left,right,n,job,collect,ink,pages);}catch{result={kind:'failed'};}
    if(job.cancelled)return;
-   progress(result,n,total);
+   progress(row?{...result,...row}:result,n,total);
   }
  })();
  return job;
