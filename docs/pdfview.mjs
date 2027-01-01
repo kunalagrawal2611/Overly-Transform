@@ -1,7 +1,8 @@
-import {installDifferences} from './diffview.mjs?v=2.14.1';
-import {openPDF} from './pdfengine.mjs?v=2.14.1';
-import {pdfSample} from './pdfsample.mjs?v=2.14.1';
-import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.14.1';
+import {pdfFingerprint} from './pairfile.mjs?v=2.15.0';
+import {installDifferences} from './diffview.mjs?v=2.15.0';
+import {openPDF} from './pdfengine.mjs?v=2.15.0';
+import {pdfSample} from './pdfsample.mjs?v=2.15.0';
+import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.15.0';
 
 export function installReview(choose,download){
  const $=id=>document.getElementById(id),ui=k=>$('pf'+k),dialog=$('proof'),entries=new Map();
@@ -51,7 +52,7 @@ export function installReview(choose,download){
  function reset(p){
   diff.reset();
   p.rev++;p.draw++;p.attach++;p.task?.cancel();p.task=null;
-  p.loading?.destroy();p.loading=null;p.doc=null;p.total=0;p.error='';
+  p.loading?.destroy();p.loading=null;p.doc=null;p.total=0;p.fingerprint=null;p.error='';
   p.fileName='';p.boxes=[];p.mapNote='';p.pending=false;p.failed=false;p.mapping=false;
   p.pages.textContent='';p.desc.textContent='';p.desc.title='';p.map.hidden=true;p.file.hidden=false;
   blank(p,'Open the '+p.name.toLowerCase()+' PDF above.');
@@ -62,7 +63,7 @@ export function installReview(choose,download){
   ui('Number').value='1';ui('Verify').checked=false;ui('Link').checked=true;ui('Mark').checked=true;
   ui('Issue').replaceChildren();ui('Decision').hidden=true;
  }
- function maxPage(){return Math.max(1,...panes.map(p=>p.total));}
+ function maxPage(){return diff.length()||Math.max(1,...panes.map(p=>p.total));}
  function current(){return Math.min(maxPage(),Math.max(1,Math.floor(+ui('Number').value||1)));}
  function mismatch(p){return selected&&p.total&&p.total!==selected.expected[p.i];}
  function available(){
@@ -73,6 +74,7 @@ export function installReview(choose,download){
  function update(){
   const n=current(),max=maxPage(),ready=available();
   diff.reflect(ready,!!example);
+  ui('Unit').textContent=diff.aligned()?'Pair':'Page';
   ui('Number').max=max;ui('Number').disabled=!panes.some(p=>p.total);
   ui('Total').textContent='of '+max;
   ui('Prev').disabled=n<=1;ui('Next').disabled=n>=max;
@@ -88,7 +90,7 @@ export function installReview(choose,download){
    p.file.hidden=!!example;
    p.map.hidden=!selected||!p.doc||!!mismatch(p)||!issues.length;
    p.title.textContent=p.i&&selected?selected.name:p.name;
-   p.pages.textContent=diff.paired()?'Page '+diff.page(p.i)+' of '+p.total:p.total?p.total+(p.total===1?' page':' pages'):'';
+   p.pages.textContent=diff.paired()||diff.aligned()?(diff.page(p.i)?'Page '+diff.page(p.i)+' of '+p.total:'No match'):p.total?p.total+(p.total===1?' page':' pages'):'';
    p.desc.textContent=p.error||(mismatch(p)?'Log expects '+selected.expected[p.i]+(selected.expected[p.i]===1?' page.':' pages.')+' Check this file.':
      [p.mapNote,p.fileName].filter(Boolean).join(' · '))||(selected?'Expected pages · '+selected.expected[p.i]:'PDF up to 32 MiB');
    p.desc.title=p.desc.textContent;
@@ -98,6 +100,7 @@ export function installReview(choose,download){
   ui('Status').textContent=bad?'Check the indicated copy before continuing.':
    panes.some(p=>p.pending||p.mapping)?'Reading local files…':
    diff.inspecting()?'Blue outlines locate detected labels. A missing label or newly blank area needs manual inspection.':diff.paired()?'Matching words on different pages. Check surrounding content for changes.':
+   diff.aligned()?'Check both page numbers. Use Edit pairs after the scan to correct a match or leave a page on its own.':
    ready?(panes[0].total!==panes[1].total?'Different page counts. Extra pages appear beside an empty pane.':
    'Both copies have the same page count.'): 'Select two PDFs to compare. Files stay on this device.';
   ui('Hint').textContent=diff.inspecting()?'Check the illustration, data or formula itself. Matching labels cannot verify the full content.':diff.paired()?'Teal boxes mark matching text. Scrolling is independent. Back to pages restores the pixel comparison.':example?'Purple shows changes, including reflow. Amber marks possible overflow. Pixel counts can vary by browser.':
@@ -141,7 +144,7 @@ export function installReview(choose,download){
   p.pending=false;
   const v=p.view,oldX=(v.scrollLeft+v.clientWidth/2)/Math.max(v.scrollWidth,1),oldY=(v.scrollTop+v.clientHeight/2)/Math.max(v.scrollHeight,1);
   p.failed=false;
-  if(!pageFor(n,p.total)){blank(p,'No page '+n+' in this copy.');update();return;}
+  if(!pageFor(n,p.total)){blank(p,n?'No page '+n+' in this copy.':'No corresponding page in this copy.');update();return;}
   blank(p,'Rendering page '+n+'…');p.pending=true;update();
   try{
    const page=await doc.getPage(n);
@@ -174,8 +177,8 @@ export function installReview(choose,download){
   }finally{if(token===p.draw){p.pending=false;update();}}
  }
  async function load(i,file,embedded=false){
-  const p=panes[i],wasPaired=diff.paired();reset(p);invalidate();
-  if(wasPaired)render(panes[1-i]);
+  const p=panes[i],wasPaired=diff.paired()||diff.aligned();reset(p);invalidate();
+  if(wasPaired){ui('Number').value='1';render(panes[1-i]);}
   const rev=p.rev;
   p.pending=true;p.fileName=file.name;blank(p,'Opening PDF…');update();
   try{
@@ -183,6 +186,10 @@ export function installReview(choose,download){
    const data=new Uint8Array(await file.arrayBuffer());
    if(rev!==p.rev)return;
    if(!new TextDecoder().decode(data.subarray(0,1024)).includes('%PDF-'))throw Error('format');
+   // PDF.js may transfer and detach the buffer when it opens the document.
+   const fingerprint=await pdfFingerprint(data);
+   if(rev!==p.rev)return;
+   p.fingerprint=fingerprint;
    const task=openPDF(data);
    p.loading=task;
    const doc=await task.promise;
@@ -223,8 +230,10 @@ export function installReview(choose,download){
  async function jump(preferred=panes[0]){
   const k=ui('Issue').selectedIndex,b=preferred.boxes[k]||panes[1-preferred.i].boxes[k];
   if(!b)return;
+  const n=diff.slot(preferred.boxes[k]?preferred.i:1-preferred.i,b.pg);
+  const paired=diff.paired();
   diff.unfocus();ui('Mark').checked=true;
-  if(current()!==b.pg)await go(b.pg);
+  if(paired||current()!==n)await go(n);
   panes.forEach(mark);
   const p=panes.find(p=>p.boxes[k]===b&&p.ready);
   if(!p)return;

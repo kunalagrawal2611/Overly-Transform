@@ -1,5 +1,6 @@
 // Keep labels, coordinates and short-lived comparison keys separate from export data.
-import {diffLabel,diffSummary} from './pdfdiff.mjs?v=2.14.1';
+import {pairLabel} from './alignment.mjs?v=2.15.0';
+import {diffLabel,diffSummary} from './pdfdiff.mjs?v=2.15.0';
 const cap=/^(fig(?:ure)?\.?|table|tab\.?|eq(?:uation)?\.?)\s*\(?([a-z]?\d{1,5}(?:[.-]\d{1,4}){0,3}[a-z]?|[ivxlcdm]{1,8})\)?(?=$|[\s.:–—-])([\s.:–—-]*)(.*)$/i;
 const tag=/\(([a-z]?\d{1,5}(?:[.-]\d{1,4}){0,3}[a-z]?)\)\s*$/i;
 const operator=/[=≡≈≤≥∑∫±∏≠∝→∞+×÷−^]/u;
@@ -132,7 +133,7 @@ export function inspectInk(markers,rgba,width,height){
  }
 }
 function weakened(a,b){
- if(!a.ink||!b.ink||a.page!==b.page||Math.abs(a.x-b.x)>.012||Math.abs(a.y-b.y)>.012)return false;
+ if(!a.ink||!b.ink||(a.slot??a.page)!==(b.slot??b.page)||Math.abs(a.x-b.x)>.012||Math.abs(a.y-b.y)>.012)return false;
  return a.ink.some((count,i)=>count>=100&&b.ink[i]<count*.04);
 }
 function unique(list,prop){
@@ -180,16 +181,18 @@ export function objectCollector(){
     marks[side].push(...page);last[side]=page;
    }catch{partial=true;}
   },
-  ink(n,before,after,plan){
+  ink(n,before,after,plan,pages=[n,n]){
    if(partial)return;
    for(const [side,data] of [before,after].entries()){
-    inspectInk(last[side].filter(m=>m.page===n),data,plan.width,plan.height);
+    const markers=last[side].filter(m=>m.page===pages[side]);
+    for(const m of markers)m.slot=n;
+    inspectInk(markers,data,plan.width,plan.height);
    }
   },
   finish(limited){
    const audit=compareObjects(marks[0],marks[1],partial||limited||empty.some(Boolean));
    audit.empty=empty;
-   for(const m of marks.flat()){delete m.key;delete m.ink;}
+   for(const m of marks.flat()){delete m.key;delete m.ink;delete m.slot;}
    marks=last=[[],[]];
    return audit;
   }
@@ -202,10 +205,11 @@ export function objectSummary(audit){
  return types.map((type,i)=>type+'s '+counts[i]).join(' · ');
 }
 export function pdfReport(results,regions,matches,audit,truncated){
- const out=['# PDF comparison','', 'Overleaf Transform 2.14.1 · Visual review','',
+ const smart=!!results[0]?.pages;
+ const out=['# PDF comparison','', 'Overleaf Transform 2.15.0 · Visual review','',
   'Original pages | Adjusted pages | Changed regions | Cross-page text matches shown',
   '---: | ---: | ---: | ---:',
-  [results.filter(r=>r.kind!=='right').length,results.filter(r=>r.kind!=='left').length,regions.length,matches.length].join(' | '),
+  [results.filter(r=>smart?r.pages[0]:r.kind!=='right').length,results.filter(r=>smart?r.pages[1]:r.kind!=='left').length,regions.length,matches.length].join(' | '),
   '',diffSummary(results),'','## Object review','',objectSummary(audit),'',
   audit.partial?'**Incomplete coverage.** Unreadable, rotated, text-free or oversized pages may hide labels. Check the PDFs manually.':
    !audit.rows.length?'No supported labels detected. Inspect these PDFs manually.':
@@ -215,10 +219,18 @@ export function pdfReport(results,regions,matches,audit,truncated){
   out.push('Original | Adjusted | Evidence','--- | --- | ---');
   for(const r of audit.rows)out.push([labelFor(r.a),labelFor(r.b),r.state].join(' | '));
  }
- out.push('','## Page comparison','','Page | Visual result | Changed pixels | Regions','---: | --- | ---: | ---:');
+ out.push('','## Page comparison','');
+ if(smart&&results.some(r=>r.basis==='manual'))
+  out.push('Rows marked Manual were set by the reviewer. A dash means that page has no partner. Other rows reflect the remaining automatic matches and page order.','');
+ if(smart)out.push('Smart alignment uses distinctive selectable text in reading order. Check pairs marked By order and pages shown alone. Repeated text, scans and reordered pages can make alignment unreliable.','',
+  'Original page | Adjusted page | Pairing | Visual result | Changed pixels | Regions','---: | ---: | --- | --- | ---: | ---:');
+ else out.push('Page | Visual result | Changed pixels | Regions','---: | --- | ---: | ---:');
  const counts=new Map();
  for(const r of regions)counts.set(r.page,(counts.get(r.page)||0)+1);
- results.forEach((r,i)=>out.push([i+1,diffLabel(r),r.changed??'—',counts.get(i+1)||0].join(' | ')));
+ results.forEach((r,i)=>{
+  const key=smart?[r.pages[0]??'—',r.pages[1]??'—',pairLabel(r)]:[i+1];
+  out.push([...key,diffLabel(r),r.changed??'—',counts.get(i+1)||0].join(' | '));
+ });
  if(matches.length){
   out.push('','## Possible moves','','Original page | Adjusted page | Matching passages','---: | ---: | ---:');
   const grouped=new Map();
@@ -227,7 +239,7 @@ export function pdfReport(results,regions,matches,audit,truncated){
   if(truncated)out.push('','Only the first 200 matches are shown.');
  }
  out.push('','## How to read these checks','',
-  'The pixel scan pairs pages by number at up to 108 dpi. A difference of 32 or more in any RGB channel counts once. The percentage includes margins. Text movement and font changes can alter the result. Browsers can draw text and line edges slightly differently. For repeatable pixel counts, use the same browser version and rendering settings. Compare page changes, regions, text matches and labels separately.','',
+  (smart?'The pixel scan compares aligned pages':'The pixel scan pairs pages by number')+' at up to 108 dpi. A difference of 32 or more in any RGB channel counts once. The percentage includes margins. Text movement and font changes can alter the result. Browsers can draw text and line edges slightly differently. For repeatable pixel counts, use the same browser version and rendering settings. Compare page changes, regions, text matches and labels separately.','',
   'The object check uses selectable English figure and table labels and numbered equations. Check column breaks, unusual captions, image-only material and unlabeled objects manually. No OCR is performed.','',
   'This report excludes filenames, manuscript excerpts, formulas, images and raw logs.','');
  return out.join('\n');

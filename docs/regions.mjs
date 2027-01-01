@@ -119,8 +119,16 @@ export function textCollector(observer){
     total+=words.length;pages[side].push(words);observer?.(text.items,view,n,side);
    }catch{limited=true;pages=[[],[]];}
   },
-  finish(results){
-   const matches=limited||results.length<2?[]:movedText(...pages).filter(m=>m.pair.every(box=>touchesChange(results[box.page-1],box)));
+  finish(results=[]){
+   const slots=[[],[]];
+   results.forEach((result,i)=>{for(const side of [0,1]){
+    const n=result.pages?result.pages[side]:i+1;
+    if(n)slots[side][n]=i;
+   }});
+   const matches=limited||results.length<2?[]:movedText(...pages).filter(m=>{
+    const [a,b]=m.pair.map((box,side)=>slots[side][box.page]);
+    return a!==b&&touchesChange(results[a],m.pair[0])&&touchesChange(results[b],m.pair[1]);
+   });
    pages=[[],[]];
    return {matches:matches.slice(0,200),limited,truncated:matches.length>200};
   }

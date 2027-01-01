@@ -2,15 +2,37 @@
 
 A browser-based utility for converting research manuscripts between LaTeX venue templates while preserving scientific content. The converter takes a source project ZIP and a target template ZIP and produces a separate LaTeX project ready to inspect and compile.
 
-[Open Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
+[Open the published version of Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.14.1** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
+**Version 2.15.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
 
-Extract the ZIP and open the HTML file in a recent browser. Conversion and log analysis run locally in your browser.
+To use the offline app, extract the ZIP and open `Overleaf_Transform_v2.15.0.html` in a recent browser. Conversion and log analysis run locally in your browser.
 
 ## Find differences in compiled PDFs
 
 Select **Try IEEE example** to run the difference scan on two synthetic papers. To review your own work, select **Compare PDFs**, open the original and adjusted files, then click **Find differences**. The page selector lists each result. **Show differences** controls the purple overlay independently of the compiler warning outlines.
+
+By default, page 1 is compared with page 1, page 2 with page 2, and so on. If a page was inserted or removed, select **Smart alignment** and run the scan. Changing the checkbox after a scan runs it again. The pair selector and report show both PDF page numbers. An empty pane indicates a page with no partner. Clearing a scan restores page navigation, and loading a new PDF resets the checkbox.
+
+**Text match** means both pages shared distinctive phrases and each was the other's strongest match. **By order** means the viewer paired the remaining pages sequentially between matches. Check these pairs and any unpaired sheets visually. When confident matches conflict in reading order, the whole comparison uses page order. Scans, sparse text, repeated sections and major rewrites can defeat matching. No OCR is performed. The matcher samples up to 384 three-word phrases from the first 16,000 characters per page and falls back to page order if the combined text budget of four million characters runs out.
+
+### Correct a page match
+
+After a **Smart alignment** scan, select **Edit pairs**. Choose an original page and an adjusted page, then select **Set pair**. Choose **No page** on one side to keep a sheet separate. The preview updates the surrounding matches. Each page can appear only once, and pairs must follow reading order. Remove an existing correction before reassigning either of its pages.
+
+Select **Apply & rescan** to recalculate visual differences and labels. The viewer and Markdown report mark your corrections as **Manual**. A corrected pairing does not resolve duplicate or missing object labels. Check those separately. To return to automatic matching, use **Edit pairs → Reset all → Apply & rescan**. **Cancel** discards only the edits made since opening the preview. Clearing or stopping the scan, replacing either PDF, changing modes or closing the viewer clears the active corrections. Saved files remain available.
+
+### Save or restore corrections
+
+In **Edit pairs**, select **Set pair** for each choice you want to keep. **Save corrections** downloads the manual rows in the preview as `page-corrections.json`. You can save before applying or reopen the editor after rescanning. Keep the file with the two PDFs. The app does not autosave.
+
+To resume, open the same original and adjusted PDFs in the same roles and run **Smart alignment**. Select **Edit pairs → Load corrections** and choose the JSON file. Loading replaces the preview. **Undo load** restores the previous draft before you make another edit. Review the rows, then select **Apply & rescan**. If the preview already matches the active scan, no rescan is necessary. **Cancel** leaves the active scan unchanged.
+
+The file contains a format version, both page counts, SHA-256 fingerprints of the exact PDF bytes and the manual assignments. It excludes filenames, PDF content and rendered images. A fingerprint can identify a known document, so treat the file as private. Renaming a PDF works. Recompiling or modifying it can change its bytes even when the page count and appearance stay the same. Load the original files or make new corrections for the updated PDFs. The checks identify the PDFs but do not authenticate the person who made the edits. Review imported choices before applying them.
+
+Only automatic rows are recomputed from the current scan. A blank side is saved as JSON null. Each corrections file can be at most 32 KiB. Saving and loading require browser support for Web Crypto. If unavailable, manual editing still works.
+
+### Review the comparison
 
 Use the region arrows to jump between changed areas across the document. When a distinctive passage appears on a different page, **Compare text** opens both pages and outlines matching text in teal. Scroll each pane independently, then select **Back to pages** to return to the original comparison.
 
@@ -20,7 +42,7 @@ For common two-column layouts, the viewer uses repeated lines on both sides of t
 
 Choose **Download report** after the scan to save a Markdown summary of page changes, possible moves and label findings. It includes object numbers and page locations. Filenames, excerpts, formulas and images stay out of the report.
 
-For pixel counts, pages are paired by number. The engine compares equal-size pages rendered at up to 108 dpi with a two-million-pixel cap per page. A pixel counts once when any RGB channel changes by at least 32 levels. The percentages refer to the entire raster, including margins. The viewer shades matching positions on both sides in 8 × 8 pixel tiles. A purple area on blank paper can mean the other copy has visible content at that location.
+For each pair, the engine compares equal-size pages rendered at up to 108 dpi with a two-million-pixel cap per page. A pixel counts once when any RGB channel changes by at least 32 levels. The percentages refer to the entire raster, including margins. The viewer shades matching positions on both sides in 8 × 8 pixel tiles. A purple area on blank paper can mean the other copy has visible content at that location.
 
 Browsers can position letters and smooth thin lines differently. A shade near the cutoff can change the pixel count. For repeatable counts, use the same browser version and rendering settings. Check page counts, changed regions, moved text and object labels separately.
 
@@ -32,7 +54,7 @@ Run `npm test` for the core checks. The files `docs/pdfdiff.mjs`, `docs/regions.
 
 Select **Try IEEE example**. Page 2 shows the extra page caused by the spanning table. Switch to **Show fitted table** to see the one-page alternative. The numbered outlines come from the matching Overleaf SyncTeX maps. They estimate a typeset area for each overflow.
 
-**Compare PDFs** opens two local documents with a shared page number, zoom and optional linked scrolling. For a recorded decision, add a verified layout under **Compare compiled layouts**, select **Review PDFs** and open both PDFs. Check the files against their builds before confirming your choice. Page counts catch some mismatches but cannot prove that a PDF belongs to a particular export.
+**Compare PDFs** opens two local documents with shared page or pair navigation, zoom and optional linked scrolling. For a recorded decision, add a verified layout under **Compare compiled layouts**, select **Review PDFs** and open both PDFs. Check the files against their builds before confirming your choice. Page counts catch some mismatches but cannot prove that a PDF belongs to a particular export.
 
 For verified layouts, **Add map** accepts an optional SyncTeX v1 file from each build. In Overleaf use **View logs → Other logs and files → output.synctex.gz**. Keep each file with the PDF from the same compile. Matching source lines can show approximate areas for overflows and spacing warnings. Review any unmarked warnings manually. The viewer limits each PDF to 32 MiB and 500 pages. Each map is limited to 8 MiB on input and 16 MiB expanded. See [third-party notices](THIRD_PARTY_NOTICES.md) for the bundled renderer.
 
