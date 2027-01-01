@@ -4,9 +4,9 @@ A browser-based utility for converting research manuscripts between LaTeX venue 
 
 [Open the published version of Overleaf Transform](https://kunalagrawal2611.github.io/Overly-Transform/)
 
-**Version 2.15.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
+**Version 2.16.0** · [Published releases and offline downloads](https://github.com/kunalagrawal2611/Overly-Transform/releases)
 
-To use the offline app, extract the ZIP and open `Overleaf_Transform_v2.15.0.html` in a recent browser. Conversion and log analysis run locally in your browser.
+To use the offline app, extract the ZIP and open `Overleaf_Transform_v2.16.0.html` in a recent browser. Conversion and log analysis run locally in your browser.
 
 ## Find differences in compiled PDFs
 
@@ -18,7 +18,9 @@ By default, page 1 is compared with page 1, page 2 with page 2, and so on. If a 
 
 ### Correct a page match
 
-After a **Smart alignment** scan, select **Edit pairs**. Choose an original page and an adjusted page, then select **Set pair**. Choose **No page** on one side to keep a sheet separate. The preview updates the surrounding matches. Each page can appear only once, and pairs must follow reading order. Remove an existing correction before reassigning either of its pages.
+In **Edit pairs**, use **Previous** and **Next** to visit **By order** and **Unpaired** rows in reading order. The counter shows the current position or the total to review when a text match or manual row is selected. Controls stop at the ends and disappear when no uncertain rows remain. Visiting a row does not mark it complete. You can confirm the current pairing with **Set pair**. To keep a different selection, set it before navigating, or use **Discard selection** to return to the current row. Navigation preserves the draft and **Undo load**.
+
+After a **Smart alignment** scan, select **Edit pairs**. Choose an original page and an adjusted page. Compare the two local previews, then select **Set pair** to update the draft. A blank PDF page appears as a white sheet. A missing page displays **No page**. If rendering fails, use the page numbers. Previewing a choice leaves the comparison and report unchanged. Choose **No page** on one side to keep a sheet separate. The preview updates the surrounding matches. Each page can appear only once, and pairs must follow reading order. Remove an existing correction before reassigning either of its pages.
 
 Select **Apply & rescan** to recalculate visual differences and labels. The viewer and Markdown report mark your corrections as **Manual**. A corrected pairing does not resolve duplicate or missing object labels. Check those separately. To return to automatic matching, use **Edit pairs → Reset all → Apply & rescan**. **Cancel** discards only the edits made since opening the preview. Clearing or stopping the scan, replacing either PDF, changing modes or closing the viewer clears the active corrections. Saved files remain available.
 
