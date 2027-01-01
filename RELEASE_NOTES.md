@@ -1,3 +1,48 @@
+# Overleaf Transform 2.15.0
+
+January 1, 2027 · Stable build
+
+- **Smart alignment** can match pages by distinctive text after a page is added or removed. Page-number comparison remains the default. Check **By order** rows when text repeats or pages have little selectable text.
+- **Edit pairs** previews manual matches and pages without a partner. Apply several corrections together, remove one or restore automatic matching. Pages stay in reading order.
+- The viewer and Markdown report show both PDF page numbers and the reason for each pairing. Manual choices preserve independent label warnings.
+- **Save corrections** and **Load corrections** let you resume a comparison with a local JSON file. Keep this file private. It contains page choices, counts and document fingerprints. Renamed PDFs work if their bytes are unchanged. These controls require Web Crypto.
+- The stable app preserves the behavior of 2.15.0-rc.1. Existing correction files from dev.3 and rc.1 remain compatible.
+
+# Overleaf Transform 2.15.0-rc.1
+
+December 31, 2026 · Private release candidate
+
+- **Smart alignment** pairs pages by distinctive text after insertions or deletions. Page-number comparison remains the default.
+- **Edit pairs** lets you correct an automatic match, keep pages separate or restore the automatic comparison. The viewer and Markdown report show both physical page numbers.
+- **Save corrections** and **Load corrections** use local JSON files tied to the exact original and adjusted PDFs. Saved dev.3 choices remain compatible. Review imported pairings before applying them.
+- This candidate preserves the dev.3 app behavior. Image-only pages and recurring text may need manual pairing. The viewer keeps pages in reading order and does not perform OCR.
+
+# Overleaf Transform 2.15.0-dev.3
+
+December 31, 2026 · Private preview
+
+- **Save corrections** downloads the manual page decisions shown in the editor, including pages intentionally left alone.
+- **Load corrections** checks both PDFs by their exact bytes and page counts, then previews the saved choices. Renamed copies work. Reversed or modified PDFs are rejected.
+- Use **Undo load** to recover the preceding draft or **Cancel** to leave the current scan untouched. Invalid files leave existing edits in place.
+- The JSON file contains document fingerprints and page numbers, with no filenames, excerpts or PDF content. Keep it private. There is no automatic storage.
+
+# Overleaf Transform 2.15.0-dev.2
+
+December 31, 2026 · Private preview
+
+- **Edit pairs** opens a preview after a Smart alignment scan. Choose which pages belong together or leave a page on its own. The preview preserves reading order and blocks duplicate assignments.
+- Apply multiple corrections in one scan. The viewer and Markdown report mark corrected rows as **Manual**. Label warnings remain independent of manual decisions.
+- Remove individual corrections, restore all automatic pairs or cancel the preview. Corrections last only for the current scan. Ordinary page-number comparison remains the default.
+
+# Overleaf Transform 2.15.0-dev.1
+
+December 31, 2026 · Private preview
+
+- Select **Smart alignment** in PDF review to match pages by distinctive text after insertions or deletions. Page-number comparison remains the default.
+- The viewer and Markdown report show both page numbers, how they were paired and which sheets appear alone. Check pairs marked **By order** when text is sparse, repeated or rearranged.
+- Region arrows and label inspection follow the aligned pages. A page shift alone no longer creates a text move within an aligned pair.
+- Added synthetic tests for mixed additions and deletions, ambiguous matches, cancellation, limits and page coverage.
+
 # Overleaf Transform 2.14.1
 
 December 30, 2026
