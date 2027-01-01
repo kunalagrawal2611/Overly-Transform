@@ -1,5 +1,5 @@
 // A per-download correlation ID, never a source hash or proof of authorship.
-import {LOG_LIMIT} from './diagnostics.mjs?v=2.15.0';
+import {LOG_LIMIT} from './diagnostics.mjs?v=2.16.0';
 
 const valid=id=>typeof id==='string'&&id.length===32&&/^[0-9a-f]+$/.test(id);
 export function newExportId(){

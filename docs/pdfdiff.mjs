@@ -1,4 +1,4 @@
-import {planPages} from './alignment.mjs?v=2.15.0';
+import {planPages} from './alignment.mjs?v=2.16.0';
 // Compare rendered content, independent of the viewer's zoom or scroll position.
 // Page buffers are short-lived. Only one byte per 8 x 8 pixel tile is retained.
 const tile=8,threshold=32,limit=2000000;

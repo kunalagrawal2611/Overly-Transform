@@ -371,19 +371,48 @@ body:has(#proof[open]){overflow:hidden}
 }
 
 /* Manual pairing preview. Limit scrolling to the table on taller screens. */
-#pfPairs{color:var(--ink);border:0;border-radius:16px;padding:0;width:min(540px,94vw);max-width:94vw;max-height:94dvh;box-shadow:0 18px 80px #081d2755}
+#pfPairs{color:var(--ink);border:0;border-radius:16px;padding:0;width:min(930px,94vw);max-width:94vw;max-height:94dvh;box-shadow:0 18px 80px #081d2755}
 #pfPairs::backdrop{background:#112c3699}
 .pfEditor{display:flex;flex-direction:column;gap:12px;padding:22px;font-size:14px}
 #pfPairs h2,#pfPairs p{margin:0;line-height:1.45}
 #pfPairs h2{color:#103b34;font-size:20px}
 #pfPairs p{font-size:13px;color:#4b6360}
-.pfPairFields{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:12px}
+.pfPairLayout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(342px,1fr);gap:22px}
+.pfCandidates,.pfDraft{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pfDraft h3{font-size:15px;line-height:1.4;margin:0;color:#103b34}
+.pfPairBrowse{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;background:#eaf4f0;border-radius:9px;padding:5px}
+#pfPairPosition{color:#174d42;text-align:center;font-weight:650;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums}
+#proof .pfPairBrowse button{font-size:13px;min-height:34px;min-width:76px}
+#proof .pfPairBrowse button:disabled{background:transparent;border-color:transparent;opacity:.65}
+.pfPairChoices{display:flex;gap:8px}
+#pfSetPair{flex:1}
+#proof #pfDiscardPair{color:#385851}
+.pfPreview tr[data-active=true]:not([data-basis=manual]){background:#eef7f4}
+@media(max-width:520px){
+ #pfPairPosition{font-size:12px}
+ #proof .pfPairBrowse button{min-width:58px}
+ .pfPairBrowse{gap:3px;padding:4px}
+}
+.pfPairFields,.pfThumbnails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pfThumbnails>div{display:grid;place-items:center;grid-template:100% / 100%;height:clamp(164px,34dvh,310px);background:#e7efec;border:1px solid #d4e2df;border-radius:9px;padding:9px;font-size:13px;text-align:center;color:#355e54}
+.pfThumbnails [data-state=absent]{border:1px dashed #92a9a3;background:#f6f8f7}
+.pfThumbnails [data-state=error]{background:#fff5e9;color:#853b1b}
+.pfThumbnails canvas{display:block;width:auto;height:auto;max-width:100%;max-height:100%;min-height:0;min-width:0;box-shadow:0 2px 6px #16353524;background:white}
+.pfPairActions{padding-top:12px;border-top:1px solid #d4e2df}
+@media(max-width:800px){
+ #pfPairs{width:min(540px,94vw)}
+ .pfPairLayout{grid-template-columns:minmax(0,1fr);gap:12px}
+ .pfThumbnails>div{height:clamp(124px,19dvh,180px);padding:6px;font-size:12px}
+ .pfCandidates,.pfDraft{gap:7px}
+ .pfDraft h3{font-size:14px}
+ #pfPairs .pfDraft .pfPreview{max-height:clamp(112px,calc(70dvh - 425px),178px)}
+}
 #proof .pfPairFields label{display:grid;min-width:0;font-weight:650}
 .pfPairFields select{appearance:auto;width:100%;min-width:0;height:36px;border:1px solid #99b6af;border-radius:7px;padding:4px 8px;color:#153e37;background:white}
 #proof #pfSetPair{background:#f1efff;border-color:#bdb5ef;color:#483599;height:36px}
 #pfPairs #pfPairNote{font-weight:600;color:#463682}
 #pfPairs #pfPairNote[data-error=true]{color:#992b1d}
-.pfPreview{border:1px solid #d4e2df;border-radius:9px;max-height:clamp(135px,calc(88dvh - 320px),310px);overflow:auto;overscroll-behavior:contain}
+.pfPreview{border:1px solid #d4e2df;border-radius:9px;overflow:auto}
 .pfPreview table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;line-height:1.35}
 .pfPreview th,.pfPreview td{text-align:left;padding:8px 12px}
 .pfPreview th{position:sticky;top:0;background:#eaf3f0;color:#28574f}
@@ -401,7 +430,9 @@ body:has(#proof[open]){overflow:hidden}
 }
 @media(max-width:520px){
  .pfEditor{padding:14px;gap:10px}
- .pfPairFields,.pfPairActions{gap:6px}
+ .pfPairFields,.pfPairActions,.pfThumbnails{gap:6px}
+ #proof .pfPairFields label{padding:0}
+ .pfPairActions{flex-wrap:wrap}
  #proof #pfPairs button,#proof .pfPairFields label,#pfPairs p,.pfPreview table{font-size:12px}
  #proof #pfPairs button{padding:6px}
  .pfPairFields select{padding:4px}
@@ -413,7 +444,7 @@ body:has(#proof[open]){overflow:hidden}
 #proof .pfPairFiles button{font-size:13px;padding:6px 10px}
 #proof #pfUndoLoad{border-color:transparent;color:#483599;text-decoration:underline}
 #pfPairs .pfPairHint{font-size:12px}
-#pfPairs .pfPreview{max-height:clamp(125px,calc(88dvh - 395px),310px)}
+#pfPairs .pfPreview{max-height:clamp(138px,calc(84dvh - 355px),240px)}
 @media(max-width:520px){
  .pfPairFiles{gap:4px 6px}
  #proof #pfPairs .pfPairFiles button{font-size:11px;padding:6px 5px}
