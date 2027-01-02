@@ -1,6 +1,6 @@
 // Keep labels, coordinates and short-lived comparison keys separate from export data.
-import {pairLabel} from './alignment.mjs?v=2.15.0';
-import {diffLabel,diffSummary} from './pdfdiff.mjs?v=2.15.0';
+import {pairLabel} from './alignment.mjs?v=2.16.0';
+import {diffLabel,diffSummary} from './pdfdiff.mjs?v=2.16.0';
 const cap=/^(fig(?:ure)?\.?|table|tab\.?|eq(?:uation)?\.?)\s*\(?([a-z]?\d{1,5}(?:[.-]\d{1,4}){0,3}[a-z]?|[ivxlcdm]{1,8})\)?(?=$|[\s.:–—-])([\s.:–—-]*)(.*)$/i;
 const tag=/\(([a-z]?\d{1,5}(?:[.-]\d{1,4}){0,3}[a-z]?)\)\s*$/i;
 const operator=/[=≡≈≤≥∑∫±∏≠∝→∞+×÷−^]/u;
@@ -206,7 +206,7 @@ export function objectSummary(audit){
 }
 export function pdfReport(results,regions,matches,audit,truncated){
  const smart=!!results[0]?.pages;
- const out=['# PDF comparison','', 'Overleaf Transform 2.15.0 · Visual review','',
+ const out=['# PDF comparison','', 'Overleaf Transform 2.16.0 · Visual review','',
   'Original pages | Adjusted pages | Changed regions | Cross-page text matches shown',
   '---: | ---: | ---: | ---:',
   [results.filter(r=>smart?r.pages[0]:r.kind!=='right').length,results.filter(r=>smart?r.pages[1]:r.kind!=='left').length,regions.length,matches.length].join(' | '),

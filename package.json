@@ -1,11 +1,11 @@
 {
   "name": "overleaf-transform",
-  "version": "2.15.0",
+  "version": "2.16.0",
   "private": true,
   "description": "Browser-local LaTeX venue template converter",
   "type": "module",
   "scripts": {
-    "test": "node tests/test-engine.mjs && node tests/test-reliability.mjs && node tests/test-archives.mjs && node tests/test-readiness.mjs && node tests/test-repairs.mjs && node tests/test-layout.mjs && node tests/test-resize.mjs && node tests/test-equations.mjs && node tests/test-comparison.mjs && node tests/test-recovery.mjs && node tests/test-alternatives.mjs && node tests/test-pdfmap.mjs && node tests/test-pdfdiff.mjs && node tests/test-regions.mjs && node tests/test-pdfobjects.mjs && node tests/test-alignment.mjs && node tests/test-pairfile.mjs",
+    "test": "node tests/test-engine.mjs && node tests/test-reliability.mjs && node tests/test-archives.mjs && node tests/test-readiness.mjs && node tests/test-repairs.mjs && node tests/test-layout.mjs && node tests/test-resize.mjs && node tests/test-equations.mjs && node tests/test-comparison.mjs && node tests/test-recovery.mjs && node tests/test-alternatives.mjs && node tests/test-pdfmap.mjs && node tests/test-pdfdiff.mjs && node tests/test-regions.mjs && node tests/test-pdfobjects.mjs && node tests/test-alignment.mjs && node tests/test-pairfile.mjs && node tests/test-pagepreview.mjs && node tests/test-pairreview.mjs",
     "test:reports": "python3 tests/ieee/test_verify_ieee.py -v",
     "test:render": "python3 tests/ieee/run_matrix.py",
     "test:release": "npm test && npm run test:reports && npm run test:render"

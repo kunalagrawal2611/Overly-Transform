@@ -1,4 +1,4 @@
-import {correctPages} from './alignment.mjs?v=2.15.0';
+import {correctPages} from './alignment.mjs?v=2.16.0';
 
 // Local, explicitly downloaded data. The hashes identify the exact PDFs, not
 // the author of the correction file. Always preview imported choices.

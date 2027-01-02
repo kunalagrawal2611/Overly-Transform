@@ -29,7 +29,7 @@ class TestReport(unittest.TestCase):
         result = check_run(data, EXPECTED_BOXES, "slight")
         self.assertEqual(result["sha256"], hashlib.sha256(data).hexdigest())
         # Match the actual v2.14.1 downloads before and after the CI update.
-        self.assertEqual(hashlib.sha256(data.replace(b"2.15.0", b"2.14.1")).hexdigest(),
+        self.assertEqual(hashlib.sha256(data.replace(b"2.16.0", b"2.14.1")).hexdigest(),
                          "298119f90a7d8d35a690a530b441c06527327eb8a90ab4706b8a3378c928935f")
         self.assertEqual(result["profile_delta"], 1)
         self.assertEqual(result["delta"], 161)
@@ -145,7 +145,7 @@ class TestReport(unittest.TestCase):
                          ("Figure 1", "Figure 2"), ("Equation 1", "Equation 2"),
                          ("No labels flagged", "One label needs inspection"),
                          ("Page changed", "Label matched"), ("1 | 2 | 1", "1 | 3 | 1"),
-                         ("2.15.0", "2.14.1"), ("32 or more", "33 or more")]:
+                         ("2.16.0", "2.14.1"), ("32 or more", "33 or more")]:
             with self.subTest(old=old):
                 self.assertIn(old.encode(), REF)
                 with self.assertRaises(ValueError):

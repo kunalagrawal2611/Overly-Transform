@@ -1,8 +1,8 @@
-import {installPairEditor} from './pairing.mjs?v=2.15.0';
-import {pairLabel} from './alignment.mjs?v=2.15.0';
-import {objectCollector,labelFor,objectSummary,pdfReport} from './pdfobjects.mjs?v=2.15.0';
-import {findRegions,textCollector} from './regions.mjs?v=2.15.0';
-import {scanPDFs,diffLabel,diffSummary} from './pdfdiff.mjs?v=2.15.0';
+import {installPairEditor} from './pairing.mjs?v=2.16.0';
+import {pairLabel} from './alignment.mjs?v=2.16.0';
+import {objectCollector,labelFor,objectSummary,pdfReport} from './pdfobjects.mjs?v=2.16.0';
+import {findRegions,textCollector} from './regions.mjs?v=2.16.0';
+import {scanPDFs,diffLabel,diffSummary} from './pdfdiff.mjs?v=2.16.0';
 
 // A transparent image leaves PDF rendering, scroll geometry and warning buttons intact.
 function imageFor(area){
@@ -32,7 +32,7 @@ export function installDifferences(panes,ui,current,go,download){
   button.focus();
  },download);
  ui('Edit').onclick=()=>{
-  if(phase==='done'&&plan)editor.open(automatic,plan,current(),panes.map(p=>p.fingerprint));
+  if(phase==='done'&&plan)editor.open(automatic,plan,current(),panes.map(p=>p.fingerprint),panes.map(p=>p.doc));
  };
  // Viewer navigation uses comparison rows. Every PDF-facing action needs the real page.
  function slot(side,page){return plan?plan.findIndex(r=>r.pages[side]===page)+1:page;}

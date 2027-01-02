@@ -1,3 +1,39 @@
+# Overleaf Transform 2.16.0
+
+January 1, 2027 · Stable release
+
+- **Edit pairs** now shows the original and adjusted pages side by side. A page without a partner shows **No page**. Blank pages remain visible as white sheets.
+- **Previous** and **Next** visit uncertain **By order** and **Unpaired** rows in reading order. The editor skips text matches and manual choices, shows your position and keeps the active row in view.
+- **Set pair** adds your choice to the draft. **Discard selection** restores the current row. Only **Apply & rescan** changes the comparison.
+- Saved v2.15.0 corrections still work with the same PDFs. Previews stay in memory. The default page-number comparison, matching rules, Markdown fields and correction file format are unchanged.
+
+# Overleaf Transform 2.16.0-rc.1
+
+Private release candidate · January 1, 2027
+
+- Preview the original and adjusted PDF pages side by side in **Edit pairs**. The editor distinguishes a missing page from a blank page. If a preview cannot render, page selection still works.
+- Use **Previous** and **Next** to visit automatic **By order** and **Unpaired** rows in reading order, including visually identical pages. Text matches and manual choices are skipped.
+- Changing a page selector pauses navigation. **Set pair** updates the draft. **Discard selection** returns to the selected row. **Apply & rescan** updates the comparison.
+- Saved v2.15.0 corrections still require the same two PDFs. Preview images stay in memory. The default comparison, matching rules, report structure and correction file format are unchanged.
+- This candidate keeps the application behavior of dev.2.
+
+# Overleaf Transform 2.16.0-dev.2
+
+Private development build · January 1, 2027
+
+- **Previous** and **Next** in **Edit pairs** move between automatic **By order** and **Unpaired** rows. The draft table highlights the selected row and keeps it in view.
+- Changes to a selector pause navigation until you set the pair, return to the selected row or choose **Discard selection**.
+- Viewing a row preserves pending draft corrections and **Undo load**. The controls update after each correction, removal, reset, import or undo.
+- The matching algorithm, report fields and corrections format are unchanged.
+
+# Overleaf Transform 2.16.0-dev.1
+
+Private development build · January 1, 2027
+
+- **Edit pairs** shows the original and adjusted PDF pages as you change either page selector. A missing page has an explicit placeholder.
+- Each side renders independently at up to 512 pixels on the long edge. Number controls remain available if a preview fails.
+- **Set pair** updates the draft. **Apply & rescan** updates the active comparison. Saved v2.15.0 corrections remain compatible with the same PDFs.
+
 # Overleaf Transform 2.15.0
 
 January 1, 2027 · Stable build

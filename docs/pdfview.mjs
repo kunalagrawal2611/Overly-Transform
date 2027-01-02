@@ -1,8 +1,8 @@
-import {pdfFingerprint} from './pairfile.mjs?v=2.15.0';
-import {installDifferences} from './diffview.mjs?v=2.15.0';
-import {openPDF} from './pdfengine.mjs?v=2.15.0';
-import {pdfSample} from './pdfsample.mjs?v=2.15.0';
-import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.15.0';
+import {pdfFingerprint} from './pairfile.mjs?v=2.16.0';
+import {installDifferences} from './diffview.mjs?v=2.16.0';
+import {openPDF} from './pdfengine.mjs?v=2.16.0';
+import {pdfSample} from './pdfsample.mjs?v=2.16.0';
+import {pageFor,linkedOffset,checkPair,warningList,readMap,locateLines} from './pdfmap.mjs?v=2.16.0';
 
 export function installReview(choose,download){
  const $=id=>document.getElementById(id),ui=k=>$('pf'+k),dialog=$('proof'),entries=new Map();

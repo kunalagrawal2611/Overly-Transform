@@ -6,8 +6,8 @@
   <meta name="description" content="Convert research manuscripts between LaTeX venue templates locally in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; worker-src 'self' blob:; font-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'">
   <title>Overleaf Transform — LaTeX Venue Converter</title>
-  <link rel="stylesheet" href="styles.css?v=2.15.0">
-  <script type="module" src="app.mjs?v=2.15.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.16.0">
+  <script type="module" src="app.mjs?v=2.16.0"></script>
 </head>
 <body>
   <header class="topbar">
@@ -32,23 +32,42 @@
       <dialog id="pfPairs" aria-labelledby="pfPairTitle" aria-describedby="pfPairHelp">
         <div class="pfEditor">
           <h2 id="pfPairTitle">Edit page pairs</h2>
-          <p id="pfPairHelp">Choose two pages or select <strong>No page</strong> on one side. Set each pair, then check the preview. Pages stay in reading order.</p>
-          <div class="pfPairFields">
-            <label>Original<select id="pfFrom"></select></label>
-            <label>Adjusted<select id="pfTo"></select></label>
-            <button type="button" id="pfSetPair">Set pair</button>
+          <p id="pfPairHelp">Review <strong>By order</strong> and <strong>Unpaired</strong> rows. Choose <strong>No page</strong> to leave a page on its own. Keep pairs in reading order.</p>
+          <div class="pfPairLayout">
+            <div class="pfCandidates">
+              <div class="pfPairBrowse" id="pfPairBrowse" role="group" aria-label="Review uncertain pairs" hidden>
+                <button type="button" id="pfPrevPair" aria-label="Previous uncertain pair">Previous</button>
+                <span id="pfPairPosition" role="status" aria-atomic="true"></span>
+                <button type="button" id="pfNextPair" aria-label="Next uncertain pair">Next</button>
+              </div>
+              <div class="pfPairFields">
+                  <label>Original<select id="pfFrom"></select></label>
+                  <label>Adjusted<select id="pfTo"></select></label>
+              </div>
+              <div class="pfThumbnails">
+                  <div id="pfOriginalPreview" role="status" aria-label="Original page preview"></div>
+                  <div id="pfAdjustedPreview" role="status" aria-label="Adjusted page preview"></div>
+              </div>
+              <div class="pfPairChoices">
+                <button type="button" id="pfDiscardPair" hidden>Discard selection</button>
+                <button type="button" id="pfSetPair">Set pair</button>
+              </div>
+            </div>
+            <div class="pfDraft">
+              <h3>Draft pairs</h3>
+              <p role="status" id="pfPairNote"></p>
+              <div class="pfPreview" tabindex="0" role="region" aria-label="Page pairing preview">
+                  <table><thead><tr><th>Original</th><th>Adjusted</th><th>Pairing</th><th aria-label="Action"></th></tr></thead><tbody id="pfPreview"></tbody></table>
+              </div>
+              <div class="pfPairFiles">
+                  <button type="button" id="pfSavePairs" aria-describedby="pfFileHint" disabled>Save corrections</button>
+                  <button type="button" id="pfLoadPairs" aria-describedby="pfFileHint">Load corrections</button>
+                  <button type="button" id="pfUndoLoad" hidden>Undo load</button>
+                  <input id="pfPairFile" type="file" accept=".json,application/json" hidden>
+              </div>
+              <p class="pfPairHint" id="pfFileHint">Save a local JSON file with page choices and PDF fingerprints. Load it with the same PDFs to replace the draft.</p>
+            </div>
           </div>
-          <p role="status" id="pfPairNote"></p>
-          <div class="pfPreview" tabindex="0" role="region" aria-label="Page pairing preview">
-            <table><thead><tr><th>Original</th><th>Adjusted</th><th>Pairing</th><th aria-label="Action"></th></tr></thead><tbody id="pfPreview"></tbody></table>
-          </div>
-          <div class="pfPairFiles">
-            <button type="button" id="pfSavePairs" aria-describedby="pfFileHint" disabled>Save corrections</button>
-            <button type="button" id="pfLoadPairs" aria-describedby="pfFileHint">Load corrections</button>
-            <button type="button" id="pfUndoLoad" hidden>Undo load</button>
-            <input id="pfPairFile" type="file" accept=".json,application/json" hidden>
-          </div>
-          <p class="pfPairHint" id="pfFileHint">Save a local JSON file with page choices and PDF fingerprints. Load it with the same PDFs to replace the preview.</p>
           <div class="pfPairActions">
             <button type="button" id="pfResetPairs">Reset all</button>
             <button type="button" id="pfCancelPairs">Cancel</button>
@@ -434,6 +453,6 @@
     </div></section>
     <section class="info-section privacy-section" id="privacy"><div class="info-title"><h2>Built for unpublished research</h2><p>Manuscript processing happens entirely in your browser, without sending files to a server.</p></div><div class="privacy-grid"><div><strong>Local conversion</strong><p>ZIP integrity and file paths are checked before analysis. The original files are untouched, and a separate project is generated in memory.</p></div><div><strong>Transparent validation</strong><p>Compare figure references, tables, labels, equations, citation keys and bibliography entries, then download a report.</p></div><div><strong>Clear limitations</strong><p>TeX is never executed here. Authors must verify generated layout, anonymity and page limits after compilation.</p></div></div></section>
   </main>
-  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.15.0</span></footer>
+  <footer class="footer"><div><strong>Overleaf Transform</strong><p>Independent LaTeX utility · not affiliated with Overleaf or any venue.</p></div><span>Browser-local engine · v2.16.0</span></footer>
 </body>
 </html>
